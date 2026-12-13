@@ -334,7 +334,7 @@ provenance = "github-attestations"
 version = "1.38.0"
 backend = "pypi:yamllint"
 specifiers = ["1.38.0"]
-uv = { path = ".mise/locks/yamllint/1.38.0", digest = "sha256:da57602f234b1e4d2e9b171904a7d96901a422a11694bed64f4a1d8a843e6e1e" }
+uv = { path = ".mise/locks/yamllint/1.38.0", digest = "sha256:6ea61c9a75303a443645a14dcfbabed0738fa372861683e54167d7b8d92329da" }
 
 [[tools.zizmor]]
 version = "1.33.1"
