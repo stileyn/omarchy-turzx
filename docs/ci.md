@@ -78,9 +78,12 @@ applies to checks created by workflow jobs.
 
 A new base commit changes `refs/pull/<number>/merge`. The old check stays
 attached to the old SHA and does not satisfy the new merge commit, so a new run
-is required; the owner must not treat the earlier success as current. A check
-run left incomplete becomes `stale` after 14 days, and a required check must
-have completed successfully in the repository within the past seven days.
+is required; the owner must not treat the earlier success as current. Before it
+completes with `success`, the workflow re-reads the PR head, the base branch and
+`refs/pull/<number>/merge`. If any changed during the build, it completes as
+`cancelled` with the reason and does not report success for a stale result. A
+check run left incomplete becomes `stale` after 14 days, and a required check
+must have completed successfully in the repository within the past seven days.
 
 The `Isolated build` check is an owner policy, not a universal required check:
 a globally required check would also block external pull requests, which cannot
