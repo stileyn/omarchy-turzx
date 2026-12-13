@@ -1,5 +1,6 @@
 [advisories]
 yanked = "deny"
+unmaintained = "all"
 
 [licenses]
 allow = [
@@ -9,10 +10,11 @@ allow = [
   "MIT",
   "Unicode-3.0",
 ]
-confidence-threshold = 0.9
+confidence-threshold = 0.95
+unused-allowed-license = "deny"
 
 [bans]
-multiple-versions = "warn"
+multiple-versions = "deny"
 wildcards = "deny"
 
 [sources]
