@@ -11,11 +11,21 @@ licenses below are checked by `cargo deny` and by the tests.
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Typed catalogue and theme structures |
 | `serde-saphyr` | 3.0.0 | MIT OR Apache-2.0 | YAML parsing |
 | `imagesize` | 0.15.0 | MIT | PNG/JPEG dimensions from headers |
+| `png` | 0.18.1 | MIT OR Apache-2.0 | PNG decoding and preview encoding |
+| `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
+| `freetype-sys` | 0.23.0 | MIT | Bundled FreeType bindings |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font hashes |
 
 The exact dependency graph is recorded in `helper/Cargo.lock`. Transitive
 licenses and advisories are checked with `cargo deny` and `cargo audit`. The
 build has no native controller, GUI or network client dependency.
+
+## FreeType
+
+`freetype-sys` compiles FreeType 2.13.2 from its bundled source, so the build
+does not require a system FreeType development package. FreeType is distributed
+under the FreeType License (FTL); the full text is in the crate source at
+`freetype2/docs/FTL.TXT`. The project does not modify the bundled library.
 
 ## Themes
 
