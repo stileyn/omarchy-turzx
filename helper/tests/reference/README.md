@@ -1,9 +1,9 @@
 # Reference previews
 
-These PNG files were produced by the earlier C++ prototype with the fixed
-metrics in `../fixtures/demo-metrics.yaml`. They are retained as independent
-inputs for the preview milestone and are not produced or checked by the theme
-catalogue milestone.
+These PNG files were produced with the fixed metrics in
+`../fixtures/demo-metrics.yaml`. They are retained as independent inputs for the
+preview milestone and are not produced or checked by the theme catalogue
+milestone.
 
 | File | SHA-256 |
 | --- | --- |

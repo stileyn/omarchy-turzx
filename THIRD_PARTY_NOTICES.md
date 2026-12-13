@@ -15,8 +15,7 @@ licenses below are checked by `cargo deny` and by the tests.
 
 The exact dependency graph is recorded in `helper/Cargo.lock`. Transitive
 licenses and advisories are checked with `cargo deny` and `cargo audit`. The
-build does not include the C++ controller, CMake, Qt, libusb or any network
-client.
+build has no native controller, GUI or network client dependency.
 
 ## Themes
 
@@ -46,7 +45,7 @@ stored next to the files, and `resources/fonts.yaml` pins their SHA-256 values.
 
 ## Reference Images
 
-`helper/tests/reference/*.png` were produced by the earlier prototype from the
-same themes and the recorded fixed metrics. Their provenance and hashes are in
-`helper/tests/reference/README.md`. They are test inputs, not redistributed
-third-party artwork beyond the theme licenses above.
+`helper/tests/reference/*.png` are preserved from the same themes and the
+recorded fixed metrics. They were produced outside this milestone. Their
+provenance and hashes are in `helper/tests/reference/README.md`. They are
+test inputs, not redistributed third-party artwork beyond the theme licenses above.

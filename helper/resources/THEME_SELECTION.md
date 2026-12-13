@@ -38,9 +38,9 @@ themes stay available. No external file or command is added to the catalogue.
 
 ## Valid but Outside the Initial Catalogue
 
-These themes passed the controller validator and the earlier prototype profile,
-but are not part of the Rust catalogue in this milestone and are not validated
-by it. They can be evaluated later without changing the renderer:
+These themes passed the controller validator, but are not part of the Rust
+catalogue in this milestone and are not validated by it. They can be
+evaluated later without changing the renderer:
 
 `bash-dark-green`, `bash-dark-green-gpu`, `Cyberpunk`, `Cyberpunk-net`,
 `SimpleBlueFall`, `SimpleFire`, `SimpleGreen`, `SimpleGreenFall`,

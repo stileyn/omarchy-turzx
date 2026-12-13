@@ -54,10 +54,10 @@ Examples that must stay rejected:
 - the `Simple*Gauge` themes use `RADIAL.BAR_DECORATION`, which this milestone
   does not support, and place text at a negative X coordinate.
 
-The complete selection record is in `resources/THEME_SELECTION.md`. Reference
-PNG files from the earlier prototype stay in `tests/reference/` for the next
-milestone; this milestone does not claim to reproduce them. The fixed demo
-metrics and timestamp used by those references are recorded in
+The complete selection record is in `resources/THEME_SELECTION.md`.
+Reference PNG files stay in `tests/reference/` for the next milestone; this
+milestone does not claim to reproduce them. The fixed demo metrics and
+timestamp used by those references are recorded in
 `tests/fixtures/demo-metrics.yaml`.
 
 ## Library Choice
