@@ -1,0 +1,30 @@
+[package]
+name = "omarchy-turzx"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-only"
+description = "Omarchy theme catalogue and TURZX display helper"
+repository = "https://github.com/stileyn/omarchy-turzx"
+publish = false
+
+[dependencies]
+imagesize = { version = "=0.15.0", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde-saphyr = { version = "=3.0.0", default-features = false, features = ["deserialize"] }
+sha2 = "=0.11.3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "deny"
+pedantic = "deny"
+nursery = "deny"
+cargo = "deny"
+dbg_macro = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"

@@ -1,0 +1,43 @@
+# Fixed inputs for the preserved reference previews.
+# These values are not read by the catalogue milestone. They document the
+# metrics and timestamp used to produce tests/reference/*.png.
+display:
+  size: "3.5"
+  orientation: portrait
+  rgb_led: "0, 0, 0"
+timestamp: "2023-09-06T15:36:49Z"
+date_day: "Sep 06, 2023"
+date_hour: "15:36:49"
+cpu:
+  percent: 50
+  frequency_mhz: 2400
+  load: 50
+  temperature_c: 67.3
+  fan_percent: 50
+gpu:
+  available: true
+  load: 50
+  memory_percent: 50
+  memory_total_mb: 32768
+  memory_used_mb: 16384
+  temperature_c: 67.3
+  fan_percent: 50
+  frequency_mhz: 1500
+  fps: 120
+memory:
+  virtual_percent: 50
+  swap_percent: 50
+  virtual_used_bytes: 32000000000
+  virtual_free_bytes: 32000000000
+  virtual_total_bytes: 64000000000
+disk:
+  used_percent: 50
+  used_bytes: 500000000000
+  free_bytes: 500000000000
+  total_bytes: 1000000000000
+network:
+  upload_bps: 1061000000
+  download_bps: 1061000000
+  uploaded_bytes: 1061000000000
+  downloaded_bytes: 1061000000000
+uptime_seconds: 4294036

@@ -1,21 +1,43 @@
+[settings]
+lockfile = true
+task.run_auto_install = false
+
 [tools]
 betterleaks = "1.10.1"
+cargo-audit = "0.23.0"
+cargo-deny = "0.22.3"
 jactionlint = "2.7.1"
 rumdl = "0.4.2"
+rust = "1.100.1"
 shellcheck = "0.12.0"
 uv = "0.13.15"
 yamllint = "1.38.0"
 zizmor = "1.33.1"
 
+[tool_alias]
+uv = "aqua:astral-sh/uv"
+
 [tasks.check]
 run = [
   "mise fmt --check",
   "mise lock --check --platform linux-x64",
-  "rumdl check --no-cache --deny-config-warnings --extend-enable ALL README.md .github/pull_request_template.md",
-  "yamllint --strict .yamllint .github",
+  "rumdl check --no-cache --deny-config-warnings --extend-enable ALL README.md THIRD_PARTY_NOTICES.md .github/pull_request_template.md helper/README.md helper/resources/THEME_SELECTION.md",
+  "yamllint --strict .yamllint .github helper/resources/catalog.yaml helper/resources/fonts.yaml",
   "jactionlint --profile pedantic --strict-exit",
   "zizmor --offline --persona auditor --strict-collection .github",
   "betterleaks dir --redact --no-banner --validation=false .",
   "uv audit --preview-features audit-command --frozen --project .mise/locks/yamllint/1.38.0",
   "mise audit --no-global",
+]
+
+[tasks.check-helper]
+run = [
+  "rustup component add rustfmt clippy",
+  "cargo fmt --manifest-path helper/Cargo.toml --check",
+  "cargo clippy --locked --manifest-path helper/Cargo.toml --all-targets --all-features -- -D warnings",
+  "cargo test --locked --manifest-path helper/Cargo.toml --all-targets --all-features",
+  "cargo test --locked --manifest-path helper/Cargo.toml --doc --all-features",
+  "RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-deps --manifest-path helper/Cargo.toml",
+  "cargo deny --manifest-path helper/Cargo.toml check --deny warnings",
+  "cargo audit --file helper/Cargo.lock --deny warnings",
 ]

@@ -1,0 +1,22 @@
+[advisories]
+yanked = "deny"
+unmaintained = "all"
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "GPL-3.0-only",
+  "MIT",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.95
+unused-allowed-license = "deny"
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

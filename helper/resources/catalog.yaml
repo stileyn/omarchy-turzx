@@ -1,0 +1,13 @@
+---
+themes:
+  - directory: "demo-320x480"
+    id: "demo"
+    title: "Demo"
+  - directory: "3.5inchTheme2"
+    id: "classic-blue"
+    title: "Classic Blue"
+  - directory: "SimpleBlue"
+    id: "simple-blue"
+    title: "Simple Blue"
+version: 1
+...
