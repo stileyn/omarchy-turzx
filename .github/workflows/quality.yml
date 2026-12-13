@@ -26,7 +26,10 @@ jobs:
       - name: "Validate project files and audit tools"
         run: "mise run check"
         shell: "bash"
-    timeout-minutes: 15
+      - name: "Build, lint and test the Rust helper"
+        run: "mise run check-helper"
+        shell: "bash"
+    timeout-minutes: 25
 name: "Quality"
 "on":
   pull_request: {}
