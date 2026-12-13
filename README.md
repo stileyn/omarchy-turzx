@@ -62,7 +62,9 @@ mise run check-helper
 
 The first command checks documentation, workflow configuration, exposed
 secrets and known vulnerabilities in the development tools. The second checks
-the Rust formatting, lints, tests, licenses and advisories.
+the Rust formatting, lints, tests, licenses and advisories. See
+[docs/ci.md](docs/ci.md) for runner routing, isolation requirements, failure
+handling and rollback.
 
 ## License
 
