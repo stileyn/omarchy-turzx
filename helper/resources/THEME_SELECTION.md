@@ -1,4 +1,4 @@
-# Theme selection
+# Theme Selection
 
 The initial catalogue is deliberately smaller than the controller's collection.
 The three accepted themes exercise different layouts, fonts and backgrounds.
@@ -36,7 +36,7 @@ fonts, and only supported `STATS` views. Their reference PNGs are stored in
 The rejection is visible in the catalogue validation result; the remaining
 themes stay available. No external file or command is added to the catalogue.
 
-## Valid but outside the initial catalogue
+## Valid but Outside the Initial Catalogue
 
 These themes pass the controller validator and the helper profile, but are not
 part of the first set. They can be evaluated later without changing the

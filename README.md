@@ -69,5 +69,4 @@ check-local` additionally validates the local specification and agent files.
 
 This project is licensed under [GPL-3.0-only](LICENSE).
 
-[controller]: https://github.com/zx97/usb-monitor-controller
 [mise]: https://mise.jdx.dev/getting-started.html

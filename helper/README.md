@@ -1,11 +1,11 @@
-# Rust helper
+# Rust Helper
 
-The helper is a Cargo package that will become the single user process behind
+The helper is a Cargo package that becomes the single user process behind
 the Omarchy plugin. This milestone covers only the local theme catalogue. It
 does not render a frame, start a service, open `/dev/tty*`, collect sensor data
 or use the network.
 
-## Catalogue contract
+## Catalogue Contract
 
 `resources/catalog.yaml` is the complete list of installed themes. Each entry
 has a stable `id`, one relative `directory` and a display `title`. The helper
@@ -23,7 +23,7 @@ its name and reason while other themes stay usable. The summary includes the
 author, display size, orientation and counts of images, static texts and
 metric views.
 
-## Supported resources
+## Supported Resources
 
 The supported theme subset covers the three accepted layouts:
 
@@ -60,7 +60,7 @@ milestone; this milestone does not claim to reproduce them. The fixed demo
 metrics and timestamp used by those references are recorded in
 `tests/fixtures/demo-metrics.yaml`.
 
-## Library choice
+## Library Choice
 
 The pinned `tsm-core` revision `b104593ce38157b7ea135981d13f372b0a6ccf3a`
 was built in isolation. It is not used:
@@ -72,12 +72,14 @@ was built in isolation. It is not used:
   `include_str!` and resolves resource paths through process environment and
   executable ancestors.
 
-The helper therefore uses the maintained YAML parser directly:
+`serde_yaml_ng` was also rejected: `cargo audit` reports its
+`unsafe-libyaml` dependency as unmaintained (RUSTSEC-2024-0449). The helper
+therefore uses the maintained `serde-saphyr` parser directly:
 
 | Crate | Version | License | Role |
 | --- | --- | --- | --- |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Typed catalogue, font manifest and theme subset |
-| `serde_yaml_ng` | 0.10.0 | MIT | YAML parsing after size and path checks |
+| `serde-saphyr` | 3.0.0 | MIT OR Apache-2.0 | YAML parsing after size and path checks |
 | `imagesize` | 0.15.0 | MIT | PNG/JPEG dimensions from headers before decoding |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font integrity checks |
 
@@ -90,7 +92,7 @@ catalogue task.
 
 ## Commands
 
-After the package is implemented, the commands are:
+The catalogue commands are:
 
 ```sh
 cargo run --locked --manifest-path helper/Cargo.toml -- \

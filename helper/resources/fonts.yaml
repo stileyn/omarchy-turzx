@@ -1,12 +1,13 @@
-# SPDX-License-Identifier: GPL-3.0-only
-version: 1
+---
 fonts:
-  - path: RobotoMono-Regular.ttf
-    sha256: c3c88e6a2a6b5989b984134fcc51ce69d767fd18025872e8cf416c04c4daaf20
-    license: roboto-mono/LICENSE.txt
-  - path: jetbrains-mono/JetBrainsMono-Bold.ttf
-    sha256: 3cc3cc375448f2570930c5adb6d07f9defa9ceb7d47cb710b859d06a22d4eee6
-    license: jetbrains-mono/OFL.txt
-  - path: generale-mono/GeneraleMonoA.ttf
-    sha256: 3ce84ade4f73ae6d99a0a89a53b47cebe5d0a99ccb24c2c5d7770f32917cf0c9
-    license: generale-mono/LICENSE.txt
+  - license: "roboto-mono/LICENSE.txt"
+    path: "RobotoMono-Regular.ttf"
+    sha256: "c3c88e6a2a6b5989b984134fcc51ce69d767fd18025872e8cf416c04c4daaf20"
+  - license: "jetbrains-mono/OFL.txt"
+    path: "jetbrains-mono/JetBrainsMono-Bold.ttf"
+    sha256: "3cc3cc375448f2570930c5adb6d07f9defa9ceb7d47cb710b859d06a22d4eee6"
+  - license: "generale-mono/LICENSE.txt"
+    path: "generale-mono/GeneraleMonoA.ttf"
+    sha256: "3ce84ade4f73ae6d99a0a89a53b47cebe5d0a99ccb24c2c5d7770f32917cf0c9"
+version: 1
+...
