@@ -5,8 +5,8 @@ Omarchy TURZX will let you preview and apply dashboard themes to a
 
 **Status** — The plugin is in the design stage. No installable release is
 available. This change introduces a Rust helper that validates the packaged
-theme catalogue without opening the display. Rendering, the Omarchy widget and
-the serial transport remain future work.
+theme catalogue and renders deterministic previews without opening the display.
+The Omarchy widget, serial transport and physical testing remain future work.
 
 ## Theme Catalogue
 
@@ -32,6 +32,29 @@ absolute paths, path traversal and symbolic links are rejected.
 
 See [helper/README.md](helper/README.md) for the resource contract, error
 examples, library choice and verification commands.
+
+## Theme Preview
+
+The preview renders each catalogue theme to a 320 × 480 PNG from the fixed
+metrics and timestamp in `helper/tests/fixtures/demo-metrics.yaml`. The input is
+the validated theme layout, its packaged background and fonts, and a synthetic
+snapshot. The renderer does not read sensors, open a serial port or use the
+network.
+
+Static images and static text are drawn first, then the metric views in theme
+order. Text uses the packaged fonts, colours and anchors from the theme, and
+missing values render as dashes. A theme that fails validation stays unavailable
+instead of producing a partial frame.
+
+The PNG is compared pixel by pixel with the independent files in
+`helper/tests/reference/`. Those files are fixed inputs and are never generated
+from the renderer under test. A difference is reported with its pixel count and
+area before either the renderer or the reference is changed.
+
+The same frame is converted to little-endian RGB565 for the Rev A stream. A
+separate simulator decoder rebuilds the frame from those bytes and compares
+every pixel with the preview after the same RGB565 quantization. The decoder
+does not use the encoder to calculate expected pixels, and no device is opened.
 
 ## Hardware
 

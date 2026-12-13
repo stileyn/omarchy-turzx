@@ -1,9 +1,9 @@
 # Rust Helper
 
 The helper is a Cargo package that becomes the single user process behind
-the Omarchy plugin. This milestone covers only the local theme catalogue. It
-does not render a frame, start a service, open `/dev/tty*`, collect sensor data
-or use the network.
+the Omarchy plugin. This milestone covers the local theme catalogue and
+deterministic PNG previews. It does not start a service, open `/dev/tty*`,
+collect real sensor data or use the network.
 
 ## Catalogue Contract
 
@@ -22,6 +22,40 @@ failure. A failed theme remains in the catalogue result so the gallery can show
 its name and reason while other themes stay usable. The summary includes the
 author, display size, orientation and counts of images, static texts and
 metric views.
+
+## Preview Contract
+
+`tests/fixtures/demo-metrics.yaml` fixes the input frame: display size,
+orientation, timestamp, CPU, GPU, memory and disk values. The renderer consumes
+only this snapshot, the validated theme layout and packaged resources. It does
+not call the sensor code, open a serial port or follow links outside the theme
+and font roots.
+
+The output is an in-memory 320 × 480 RGB frame. Static background images and
+static text are drawn first, then metric text and graphs in theme order. Text
+uses the packaged font, size, colour, anchor and optional background image.
+Percentages use integer rounding; temperatures use whole degrees; frequency uses
+two decimals in GHz; memory uses MiB; disk uses decimal gigabytes. An
+unavailable metric renders `--` without a unit instead of reusing stale data.
+
+Preview rendering is limited to the documented catalogue subset. A missing
+font, image or required field, or an unsupported view, leaves the theme
+unavailable with its validation reason. The renderer does not fall back to
+another theme and does not write into the theme directory.
+
+## Reference Comparison
+
+The fixed PNG files in `tests/reference/` are independent inputs. They are never
+regenerated from the renderer under test. A test decodes both images and reports
+the number and bounding box of differing pixels for each theme. A mismatch is a
+failure until the renderer is corrected or the visual change is explicitly
+agreed and the reference is replaced from a separate source.
+
+The preview frame is then quantized exactly as the Rev A RGB565 stream does
+(`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
+A separate decoder reconstructs RGB pixels from those bytes without calling the
+encoder. The decoded frame must equal the preview after the same quantization at
+every pixel. This check stays in memory; it does not open a device.
 
 ## Supported Resources
 
@@ -72,6 +106,13 @@ was built in isolation. It is not used:
   `include_str!` and resolves resource paths through process environment and
   executable ancestors.
 
+`tsm-monitor::preview` was also reviewed at the same revision. It compiles, but
+it drives the full monitor and simulated display stack, adds sensor, serial and
+network dependencies, and rasterizes text with `ab_glyph`. The preserved
+references were produced with FreeType. The preview therefore keeps a small
+renderer over the validated catalogue subset and uses FreeType for text instead
+of importing the TSM engine.
+
 `serde_yaml_ng` was also rejected: `cargo audit` reports its
 `unsafe-libyaml` dependency as unmaintained (RUSTSEC-2024-0449). The helper
 therefore uses the maintained `serde-saphyr` parser directly:
@@ -105,6 +146,19 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 unavailable, because the gallery must show it. `--check` additionally fails
 when any listed theme is invalid.
 
+The preview commands are:
+
+```sh
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  preview --resources helper/resources --theme demo --output /tmp/demo.png
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  verify --resources helper/resources --references helper/tests/reference
+```
+
+`preview` writes one deterministic PNG for the selected theme. `verify` renders
+all three reference themes, compares decoded pixels with the fixed files, prints
+the differing pixel count and exits nonzero on a mismatch.
+
 ## Verification
 
 ```sh
@@ -122,12 +176,15 @@ This runs:
 The tests cover all three accepted themes, the catalogue and font manifests,
 the preserved reference hashes, corrupted theme copies, wrong types, missing
 resources, path escapes, symlinks, image sizes, colour ranges, geometry,
-limits, unknown fields and external commands. The CLI test runs a catalogue
-scan with no serial device and checks that the process does not require a tty.
+limits, unknown fields and external commands. Preview tests render each theme
+with the fixed snapshot, compare every decoded pixel with the preserved PNG and
+check the RGB565 encode/decode round trip at every pixel. The CLI test runs a
+catalogue scan with no serial device and checks that the process does not
+require a tty.
 
 ## Scope
 
-This milestone does not include PNG rendering, fonts in a framebuffer, the
-RGB565 stream, a profile, a service protocol, the Omarchy widget or the serial
-port. Reference images and demo metrics are kept only as inputs for the next
-milestone.
+This milestone includes deterministic PNG rendering, the fixed preview input,
+reference comparison and in-memory RGB565 verification. It does not include a
+profile, a service protocol, the Omarchy widget, a serial transport or a
+physical display.
