@@ -49,9 +49,8 @@ The fixed PNG files in `tests/reference/` are independent inputs. They are never
 regenerated from the renderer under test. A test decodes both images and reports
 the total number of differing pixels and how many lie outside a text box,
 including two pixels of rasterization bleed. Layout, background, graph and
-colour differences must be zero. Glyph
-antialiasing inside text boxes can differ when the system FreeType version is
-not the reference version; the count and area are still reported.
+colour differences must be zero. Glyph antialiasing inside text boxes can differ
+from the reference toolchain; the count and area are reported separately.
 
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
@@ -128,10 +127,10 @@ therefore uses the maintained `serde-saphyr` parser directly:
 | `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font integrity checks |
 
-The system FreeType library is used at build and runtime. The preserved
-references were produced with FreeType 2.15.0. A different library version can
-change glyph antialiasing inside text boxes; the comparison reports that count
-separately and never accepts differences outside text.
+FreeType 2.13.2 is compiled through the `freetype-sys` bundled source, so the
+build does not require a system development package. The references were
+produced with FreeType 2.15.0; glyph antialiasing inside text boxes can differ
+from that toolchain. Structural pixels must still match.
 
 `bezel` was reviewed at `3f6144fe7dce7c14f2d79a8f23bbe27e0315e353`. Its theme
 crate is part of a larger Tauri workspace and targets a different native theme

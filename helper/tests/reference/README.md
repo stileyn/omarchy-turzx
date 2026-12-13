@@ -19,5 +19,6 @@ renderer or the reference.
 `verify` reports the total differing pixels and how many fall outside a text
 box, including two pixels of rasterization bleed. Differences outside text are
 structural and must be zero. The references were produced with FreeType 2.15.0;
-another FreeType version may change glyph antialiasing inside text boxes. That
-difference is reported separately and does not replace the fixed reference.
+the bundled 2.13.2 renderer can change glyph antialiasing inside text boxes. That
+difference is reported separately and the reference is never rewritten from the
+renderer output.
