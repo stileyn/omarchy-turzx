@@ -9,10 +9,15 @@ use serde::Deserialize;
 
 use crate::error::Error;
 use crate::fonts::FontIndex;
+use crate::image::Rgb;
+use crate::layout::{
+    GraphStyle, Metric as ReadingMetric, RenderImage, RenderItem, RenderText, RenderTheme,
+    TextStyle,
+};
 use crate::limits::{
-    DEFAULT_FONT, MAX_AUTHOR_BYTES, MAX_COLOR_CHANNEL, MAX_FONT_SIZE, MAX_IMAGE_BYTES,
-    MAX_INTERVAL, MAX_ITEMS, MAX_MIN_SIZE, MAX_RESOURCE_BYTES, MAX_TEXT_BYTES, MAX_THEME_BYTES,
-    SCREEN_HEIGHT, SCREEN_WIDTH,
+    DEFAULT_FONT, MAX_AUTHOR_BYTES, MAX_COLOR_CHANNEL, MAX_FONT_BYTES, MAX_FONT_SIZE,
+    MAX_IMAGE_BYTES, MAX_INTERVAL, MAX_ITEMS, MAX_MIN_SIZE, MAX_RESOURCE_BYTES, MAX_TEXT_BYTES,
+    MAX_THEME_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH,
 };
 use crate::resources::{has_extension, read_yaml, resolve_file, safe_relative};
 
@@ -122,10 +127,6 @@ struct RawText {
     align: Option<String>,
     anchor: Option<String>,
     show: Option<bool>,
-    #[expect(
-        dead_code,
-        reason = "accepted by the theme schema; the renderer uses it"
-    )]
     show_unit: Option<bool>,
     min_size: Option<u32>,
     format: Option<String>,
@@ -142,10 +143,6 @@ struct RawGraph {
     min_value: Option<i32>,
     max_value: Option<i32>,
     bar_color: Option<String>,
-    #[expect(
-        dead_code,
-        reason = "accepted by the theme schema; the renderer uses it"
-    )]
     bar_outline: Option<bool>,
     background_color: Option<String>,
     background_image: Option<String>,
@@ -188,6 +185,7 @@ struct Memory {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "UPPERCASE")]
 struct VirtualMemory {
+    interval: Option<u32>,
     percent_text: Option<RawText>,
     graph: Option<RawGraph>,
     used: Option<RawText>,
@@ -205,6 +203,7 @@ struct Disk {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "UPPERCASE")]
 struct DiskUsed {
+    interval: Option<u32>,
     graph: Option<RawGraph>,
     text: Option<RawText>,
     percent_text: Option<RawText>,
@@ -871,4 +870,378 @@ fn validate_author(author: &str) -> Result<String, Error> {
         return Err(Error::new("theme.author: invalid author"));
     }
     Ok(author.to_owned())
+}
+
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "crate helper used by the preview module"
+)]
+pub(crate) fn load_render_theme(theme_dir: &Path, fonts_root: &Path) -> Result<RenderTheme, Error> {
+    let theme_path = resolve_file(theme_dir, Path::new("theme.yaml"), MAX_THEME_BYTES)?;
+    let raw: RawTheme = read_yaml(&theme_path.0, "theme.yaml", MAX_THEME_BYTES)?;
+    let mut images = Vec::new();
+    for image in raw.static_images.values() {
+        images.push(RenderImage {
+            path: resolve_image(theme_dir, &image.path)?,
+            x: image.x,
+            y: image.y,
+            width: image.width,
+            height: image.height,
+        });
+    }
+    let mut texts = Vec::new();
+    for text in raw.static_text.values() {
+        let Some(value) = text.text.as_deref() else {
+            continue;
+        };
+        texts.push(RenderText {
+            text: value.to_owned(),
+            style: render_text_style(text, theme_dir, fonts_root)?,
+        });
+    }
+    let mut items = Vec::new();
+    build_render_items(&raw.stats, theme_dir, fonts_root, &mut items)?;
+    Ok(RenderTheme {
+        images,
+        texts,
+        items,
+    })
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one ordered pass over the supported theme sections"
+)]
+fn build_render_items(
+    stats: &Stats,
+    theme_dir: &Path,
+    fonts_root: &Path,
+    items: &mut Vec<RenderItem>,
+) -> Result<(), Error> {
+    if let Some(cpu) = &stats.cpu {
+        let section = cpu.interval.unwrap_or(1);
+        if let Some(view) = &cpu.percentage {
+            add_metric(
+                view,
+                ReadingMetric::CpuPercent,
+                view.interval.unwrap_or(section),
+                0,
+                false,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(view) = &cpu.frequency {
+            add_metric(
+                view,
+                ReadingMetric::CpuFrequency,
+                view.interval.unwrap_or(section),
+                0,
+                false,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(view) = &cpu.temperature {
+            add_metric(
+                view,
+                ReadingMetric::CpuTemperature,
+                view.interval.unwrap_or(section),
+                0,
+                false,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+    }
+    if let Some(gpu) = &stats.gpu {
+        let section = gpu.interval.unwrap_or(1);
+        if let Some(view) = &gpu.percentage {
+            add_metric(
+                view,
+                ReadingMetric::GpuPercent,
+                view.interval.unwrap_or(section),
+                0,
+                false,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(view) = &gpu.memory {
+            let interval = view.interval.unwrap_or(section);
+            add_metric(
+                view,
+                ReadingMetric::GpuMemoryPercent,
+                interval,
+                0,
+                true,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+            add_text_raw(
+                view.text.as_ref(),
+                ReadingMetric::GpuMemoryBytes,
+                interval,
+                5,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(view) = &gpu.temperature {
+            add_metric(
+                view,
+                ReadingMetric::GpuTemperature,
+                view.interval.unwrap_or(section),
+                0,
+                false,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+    }
+    if let Some(memory) = &stats.memory {
+        let section = memory.interval.unwrap_or(1);
+        if let Some(view) = &memory.virtual_memory {
+            let interval = view.interval.unwrap_or(section);
+            add_graph_item(
+                view.graph.as_ref(),
+                ReadingMetric::MemoryPercent,
+                interval,
+                theme_dir,
+                items,
+            )?;
+            add_text_raw(
+                view.percent_text.as_ref(),
+                ReadingMetric::MemoryPercent,
+                interval,
+                3,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+    }
+    if let Some(disk) = &stats.disk {
+        let section = disk.interval.unwrap_or(1);
+        if let Some(used) = &disk.used {
+            let interval = used.interval.unwrap_or(section);
+            add_graph_item(
+                used.graph.as_ref(),
+                ReadingMetric::DiskPercent,
+                interval,
+                theme_dir,
+                items,
+            )?;
+            add_text_raw(
+                used.text.as_ref(),
+                ReadingMetric::DiskUsedBytes,
+                interval,
+                5,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+            add_text_raw(
+                used.percent_text.as_ref(),
+                ReadingMetric::DiskPercent,
+                interval,
+                3,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(free) = &disk.free {
+            add_text_raw(
+                Some(&free.text),
+                ReadingMetric::DiskFreeBytes,
+                section,
+                5,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(total) = &disk.total {
+            add_text_raw(
+                Some(&total.text),
+                ReadingMetric::DiskTotalBytes,
+                section,
+                5,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+    }
+    if let Some(date) = &stats.date {
+        let section = date.interval.unwrap_or(1);
+        if let Some(day) = &date.day {
+            add_text_raw(
+                Some(&day.text),
+                ReadingMetric::DateDay,
+                section,
+                0,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+        if let Some(hour) = &date.hour {
+            add_text_raw(
+                Some(&hour.text),
+                ReadingMetric::DateHour,
+                section,
+                0,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the ordered item builder keeps theme paths and output explicit"
+)]
+fn add_metric(
+    view: &Metric,
+    metric: ReadingMetric,
+    interval: u32,
+    default_min_size: usize,
+    skip_text: bool,
+    theme_dir: &Path,
+    fonts_root: &Path,
+    items: &mut Vec<RenderItem>,
+) -> Result<(), Error> {
+    if !skip_text {
+        add_text_raw(
+            view.text.as_ref(),
+            metric,
+            interval,
+            default_min_size,
+            theme_dir,
+            fonts_root,
+            items,
+        )?;
+    }
+    add_graph_item(view.graph.as_ref(), metric, interval, theme_dir, items)
+}
+
+fn add_text_raw(
+    text: Option<&RawText>,
+    metric: ReadingMetric,
+    interval: u32,
+    default_min_size: usize,
+    theme_dir: &Path,
+    fonts_root: &Path,
+    items: &mut Vec<RenderItem>,
+) -> Result<(), Error> {
+    let Some(text) = text else {
+        return Ok(());
+    };
+    if !text.show.unwrap_or(false) || interval == 0 {
+        return Ok(());
+    }
+    let default_min = u32::try_from(default_min_size).unwrap_or(0);
+    items.push(RenderItem::Text {
+        metric,
+        style: render_text_style(text, theme_dir, fonts_root)?,
+        show_unit: text.show_unit.unwrap_or(true),
+        min_size: usize::try_from(text.min_size.unwrap_or(default_min)).unwrap_or(default_min_size),
+    });
+    Ok(())
+}
+
+fn add_graph_item(
+    graph: Option<&RawGraph>,
+    metric: ReadingMetric,
+    interval: u32,
+    theme_dir: &Path,
+    items: &mut Vec<RenderItem>,
+) -> Result<(), Error> {
+    let Some(graph) = graph else {
+        return Ok(());
+    };
+    if !graph.show.unwrap_or(false) || interval == 0 {
+        return Ok(());
+    }
+    items.push(RenderItem::Graph {
+        metric,
+        style: GraphStyle {
+            x: graph.x,
+            y: graph.y,
+            width: i32::try_from(graph.width)
+                .map_err(|_| Error::new("graph width is out of range"))?,
+            height: i32::try_from(graph.height)
+                .map_err(|_| Error::new("graph height is out of range"))?,
+            min_value: f64::from(graph.min_value.unwrap_or(0)),
+            max_value: f64::from(graph.max_value.unwrap_or(100)),
+            bar_color: parse_rgb(graph.bar_color.as_deref(), Rgb::BLACK)?,
+            outline: graph.bar_outline.unwrap_or(false),
+            background_color: parse_rgb(graph.background_color.as_deref(), Rgb::WHITE)?,
+            background_image: graph
+                .background_image
+                .as_deref()
+                .map(|value| resolve_image(theme_dir, value))
+                .transpose()?,
+        },
+    });
+    Ok(())
+}
+
+fn render_text_style(
+    text: &RawText,
+    theme_dir: &Path,
+    fonts_root: &Path,
+) -> Result<TextStyle, Error> {
+    Ok(TextStyle {
+        x: text.x,
+        y: text.y,
+        width: i32::try_from(text.width.unwrap_or(0))
+            .map_err(|_| Error::new("text width is out of range"))?,
+        height: i32::try_from(text.height.unwrap_or(0))
+            .map_err(|_| Error::new("text height is out of range"))?,
+        font: resolve_font(fonts_root, text.font.as_deref().unwrap_or(DEFAULT_FONT))?,
+        font_size: text.font_size.unwrap_or(10),
+        color: parse_rgb(text.font_color.as_deref(), Rgb::BLACK)?,
+        background_color: parse_rgb(text.background_color.as_deref(), Rgb::WHITE)?,
+        background_image: text
+            .background_image
+            .as_deref()
+            .map(|value| resolve_image(theme_dir, value))
+            .transpose()?,
+        anchor: text.anchor.clone().unwrap_or_else(|| "lt".to_owned()),
+    })
+}
+
+fn resolve_image(theme_dir: &Path, value: &str) -> Result<PathBuf, Error> {
+    let relative = safe_relative(value)?;
+    let (path, _) = resolve_file(theme_dir, &relative, MAX_IMAGE_BYTES)?;
+    Ok(path)
+}
+
+fn resolve_font(fonts_root: &Path, value: &str) -> Result<PathBuf, Error> {
+    let relative = safe_relative(value)?;
+    let (path, _) = resolve_file(fonts_root, &relative, MAX_FONT_BYTES)?;
+    Ok(path)
+}
+
+fn parse_rgb(value: Option<&str>, fallback: Rgb) -> Result<Rgb, Error> {
+    match value {
+        Some(value) => {
+            let (r, g, b) = parse_color("colour", value)?;
+            Ok(Rgb::new(r, g, b))
+        }
+        None => Ok(fallback),
+    }
 }

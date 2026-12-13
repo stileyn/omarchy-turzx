@@ -9,7 +9,9 @@ repository = "https://github.com/stileyn/omarchy-turzx"
 publish = false
 
 [dependencies]
+freetype-rs = "=0.38.0"
 imagesize = { version = "=0.15.0", default-features = false, features = ["png", "jpeg"] }
+png = "=0.18.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde-saphyr = { version = "=3.0.0", default-features = false, features = ["deserialize"] }
 sha2 = "=0.11.3"

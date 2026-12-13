@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Local theme catalogue for Omarchy TURZX.
+//! Local theme catalogue and deterministic preview for Omarchy TURZX.
 //!
-//! The catalogue milestone reads a closed manifest, validates the supported
-//! theme subset and reports one result per theme. It does not render a frame or
-//! touch a display, sensors or the network.
+//! The helper validates the closed catalogue, renders an RGB preview from a
+//! fixed snapshot and verifies the RGB565 frame path in memory. It does not
+//! touch a display, real sensors or the network.
 
 pub mod catalog;
 pub mod error;
 mod fonts;
+pub mod image;
+pub mod layout;
 mod limits;
+pub mod preview;
 mod resources;
+mod text;
 mod theme;
 
 pub use catalog::{Catalog, CatalogEntry};
 pub use error::Error;
+pub use layout::{Metrics, Preview};
+pub use preview::{
+    Comparison, decode_rgb565, encode_rgb565, render_preview, verify_references, verify_rgb565,
+};
 pub use theme::ThemeSummary;
