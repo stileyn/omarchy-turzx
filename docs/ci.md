@@ -47,6 +47,11 @@ Workflows must not use `pull_request_target` to run pull-request code. The
 trusted route is selected by the repository variable and the same-repository
 condition, not by a label supplied inside the pull request.
 
+The workflow auditor has one scoped exception for its `self-hosted-runner`
+finding. It is limited to the `quality.yml` route described here and is
+reviewed together with the runner registration. All other workflow checks stay
+strict.
+
 ## Commands
 
 Every runner executes the same checks:

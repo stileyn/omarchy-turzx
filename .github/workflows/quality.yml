@@ -7,7 +7,18 @@ jobs:
     name: "Project checks"
     permissions:
       contents: "read"
-    runs-on: "ubuntu-24.04"
+    runs-on: >-
+      ${{
+      (
+      (github.event_name == 'pull_request' &&
+      (github.event.pull_request.head.repo.full_name != github.repository ||
+      github.event.pull_request.user.login == 'dependabot[bot]' ||
+      github.actor == 'dependabot[bot]')) ||
+      vars.TRUSTED_RUNNER_ENABLED != 'true'
+      ) &&
+      fromJSON('["ubuntu-24.04"]') ||
+      fromJSON('["self-hosted", "linux", "x64", "omarchy-turzx"]')
+      }}
     steps:
       - name: "Check out the repository"
         uses: >-  # v7.0.1

@@ -21,7 +21,7 @@ uv = "aqua:astral-sh/uv"
 run = [
   "mise fmt --check",
   "mise lock --check --platform linux-x64",
-  "rumdl check --no-cache --deny-config-warnings --extend-enable ALL README.md THIRD_PARTY_NOTICES.md .github/pull_request_template.md helper/README.md helper/resources/THEME_SELECTION.md",
+  "rumdl check --no-cache --deny-config-warnings --extend-enable ALL README.md THIRD_PARTY_NOTICES.md .github/pull_request_template.md docs/ci.md helper/README.md helper/resources/THEME_SELECTION.md",
   "yamllint --strict .yamllint .github helper/resources/catalog.yaml helper/resources/fonts.yaml",
   "jactionlint --profile pedantic --strict-exit",
   "zizmor --offline --persona auditor --strict-collection .github",
@@ -35,6 +35,8 @@ run = [
   "rustup component add rustfmt clippy",
   "cargo fmt --manifest-path helper/Cargo.toml --check",
   "cargo clippy --locked --manifest-path helper/Cargo.toml --all-targets --all-features -- -D warnings",
+  "cargo build --locked --manifest-path helper/Cargo.toml",
+  "cargo build --locked --release --manifest-path helper/Cargo.toml",
   "cargo test --locked --manifest-path helper/Cargo.toml --all-targets --all-features",
   "cargo test --locked --manifest-path helper/Cargo.toml --doc --all-features",
   "RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-deps --manifest-path helper/Cargo.toml",

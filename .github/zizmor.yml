@@ -1,0 +1,9 @@
+---
+# The quality workflow intentionally selects a self-hosted runner only for
+# trusted same-repository changes and only while TRUSTED_RUNNER_ENABLED is
+# explicitly true. Host isolation and registration are reviewed separately.
+rules:
+  self-hosted-runner:
+    ignore:
+      - "quality.yml"
+...
