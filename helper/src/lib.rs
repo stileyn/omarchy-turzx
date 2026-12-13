@@ -8,6 +8,11 @@
 
 pub mod catalog;
 pub mod error;
+mod fonts;
+mod limits;
+mod resources;
+mod theme;
 
-pub use catalog::{Catalog, CatalogEntry, ThemeSummary};
+pub use catalog::{Catalog, CatalogEntry};
 pub use error::Error;
+pub use theme::ThemeSummary;

@@ -109,6 +109,23 @@ fn assert_invalid(catalog: &Catalog, fragment: &str) {
     }
 }
 
+fn entry_is_valid(catalog: &Catalog, theme_id: &str) -> bool {
+    catalog
+        .entries()
+        .iter()
+        .find(|entry| entry.id() == theme_id)
+        .is_some_and(CatalogEntry::is_valid)
+}
+
+fn entry_error<'a>(catalog: &'a Catalog, theme_id: &str) -> Option<&'a str> {
+    catalog
+        .entries()
+        .iter()
+        .find(|entry| entry.id() == theme_id)
+        .and_then(|entry| entry.summary().err())
+        .map(omarchy_turzx::Error::reason)
+}
+
 fn bundled_catalog() -> Result<Catalog, Box<dyn std::error::Error>> {
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
     Ok(Catalog::load(&resources)?)
@@ -229,7 +246,7 @@ fn rejects_an_unknown_font() -> Result<(), Box<dyn std::error::Error>> {
         "TEXT: \"CPU\"\n    X: 104\n    Y: 18\n    FONT: missing/Missing.ttf\n    FONT_SIZE: 16",
     )?;
     let catalog = Catalog::load(&resources(&directory))?;
-    assert_invalid(&catalog, "unknown font");
+    assert_invalid(&catalog, "font is not listed");
     Ok(())
 }
 
@@ -276,7 +293,9 @@ fn rejects_a_font_checksum_mismatch() -> Result<(), Box<dyn std::error::Error>> 
         1,
     );
     fs::write(path, changed)?;
-    assert!(Catalog::load(&resources(&directory)).is_err());
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert!(!catalog.all_valid());
+    assert_invalid(&catalog, "checksum mismatch");
     Ok(())
 }
 
@@ -323,6 +342,118 @@ fn preserves_reference_hashes() -> Result<(), Box<dyn std::error::Error>> {
         }
         assert_eq!(actual, hash);
     }
+    Ok(())
+}
+
+#[test]
+fn rejects_an_origin_at_the_screen_edge() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(&directory, "X: 104", "X: 320")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "origin is outside");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_zero_width_graph() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(&directory, "WIDTH: 196", "WIDTH: 0")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "width and height must be positive");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_missing_background_named_image() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(&directory, "BACKGROUND:\n", "OTHER_IMAGE:\n")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "required background is missing");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_wrong_size_background_reference() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let tiny = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny.png");
+    fs::copy(
+        tiny,
+        resources(&directory)
+            .join("themes")
+            .join(DEMO_DIRECTORY)
+            .join("tiny.png"),
+    )?;
+    replace_theme(
+        &directory,
+        "BACKGROUND_IMAGE: background.png",
+        "BACKGROUND_IMAGE: tiny.png",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "expected 320x480");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_background_path_escape() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(
+        &directory,
+        "BACKGROUND_IMAGE: background.png",
+        "BACKGROUND_IMAGE: ../outside.png",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "path traversal");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_duplicate_yaml_key() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    append_theme(&directory, "STATS: {}\n")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "duplicate");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_duplicate_font_path() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let path = resources(&directory).join("fonts.yaml");
+    let mut text = fs::read_to_string(&path)?;
+    text.push_str("  - license: \"roboto-mono/LICENSE.txt\"\n    path: \"RobotoMono-Regular.ttf\"\n    sha256: \"c3c88e6a2a6b5989b984134fcc51ce69d767fd18025872e8cf416c04c4daaf20\"\n");
+    fs::write(path, text)?;
+    assert!(Catalog::load(&resources(&directory)).is_err());
+    Ok(())
+}
+
+#[test]
+fn isolates_a_broken_font_to_the_themes_that_use_it() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let path = resources(&directory).join("fonts.yaml");
+    let text = fs::read_to_string(&path)?;
+    let changed = text.replacen(
+        "3cc3cc375448f2570930c5adb6d07f9defa9ceb7d47cb710b859d06a22d4eee6",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        1,
+    );
+    fs::write(path, changed)?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert!(entry_is_valid(&catalog, "demo"));
+    assert!(entry_is_valid(&catalog, "simple-blue"));
+    assert!(!entry_is_valid(&catalog, "classic-blue"));
+    let reason = entry_error(&catalog, "classic-blue").unwrap_or_default();
+    assert!(reason.contains("checksum mismatch"), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn diagnostics_do_not_include_temporary_resource_paths() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(&directory, "X: 104", "X: not-a-number")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    let reason = entry_error(&catalog, DEMO).unwrap_or_default();
+    let temporary = directory.path().to_string_lossy();
+    assert!(!reason.contains(temporary.as_ref()), "{reason}");
     Ok(())
 }
 
