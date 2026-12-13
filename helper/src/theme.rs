@@ -480,10 +480,15 @@ fn validate_text_style(
         )));
     }
     let font = text.font.as_deref().unwrap_or(DEFAULT_FONT);
+    let font_path =
+        safe_relative(font).map_err(|error| Error::new(format!("{context}.FONT: {error}")))?;
+    let font_key = font_path
+        .to_str()
+        .ok_or_else(|| Error::new(format!("{context}.FONT: font path is not UTF-8")))?;
     let font_file = fonts
-        .get(font)
+        .get(font_key)
         .map_err(|error| Error::new(format!("{context}.FONT: {error}")))?;
-    state.add_font(font, font_file.size)?;
+    state.add_font(font_key, font_file.size)?;
     if let Some(background) = &text.background_image {
         validate_background(
             &format!("{context}.BACKGROUND_IMAGE"),

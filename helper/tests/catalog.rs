@@ -74,8 +74,16 @@ fn theme_file(directory: &TestDirectory) -> PathBuf {
         .join("theme.yaml")
 }
 
-fn replace_theme(directory: &TestDirectory, from: &str, to: &str) -> io::Result<()> {
-    let path = theme_file(directory);
+fn replace_in_theme(
+    directory: &TestDirectory,
+    theme: &str,
+    from: &str,
+    to: &str,
+) -> io::Result<()> {
+    let path = resources(directory)
+        .join("themes")
+        .join(theme)
+        .join("theme.yaml");
     let text = fs::read_to_string(&path)?;
     if !text.contains(from) {
         return Err(io::Error::new(
@@ -84,6 +92,10 @@ fn replace_theme(directory: &TestDirectory, from: &str, to: &str) -> io::Result<
         ));
     }
     fs::write(path, text.replace(from, to))
+}
+
+fn replace_theme(directory: &TestDirectory, from: &str, to: &str) -> io::Result<()> {
+    replace_in_theme(directory, DEMO_DIRECTORY, from, to)
 }
 
 fn append_theme(directory: &TestDirectory, suffix: &str) -> io::Result<()> {
@@ -521,6 +533,41 @@ fn rejects_an_unnormalized_resource_path() -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
+#[test]
+fn rejects_an_unnormalized_font_manifest_path() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let path = resources(&directory).join("fonts.yaml");
+    let text = fs::read_to_string(&path)?;
+    fs::write(
+        path,
+        text.replace(
+            "path: \"RobotoMono-Regular.ttf\"",
+            "path: \"RobotoMono-Regular.ttf//\"",
+        ),
+    )?;
+    let error = catalog_error(&directory);
+    assert!(
+        error.reason().contains("path is not normalized"),
+        "{}",
+        error.reason()
+    );
+    Ok(())
+}
+
+#[test]
+fn rejects_an_unnormalized_font_reference() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_in_theme(
+        &directory,
+        "3.5inchTheme2",
+        "FONT: jetbrains-mono/JetBrainsMono-Bold.ttf",
+        "FONT: jetbrains-mono//JetBrainsMono-Bold.ttf",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    let reason = entry_error(&catalog, "classic-blue").unwrap_or_default();
+    assert!(reason.contains("not normalized"), "{reason}");
+    Ok(())
+}
 #[test]
 fn cli_catalog_works_without_a_tty() -> Result<(), Box<dyn std::error::Error>> {
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");

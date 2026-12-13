@@ -14,20 +14,15 @@ impl Error {
     pub fn new(reason: impl Into<String>) -> Self {
         const MAX_REASON_BYTES: usize = 1024;
         let raw = reason.into();
-        let mut reason = String::with_capacity(raw.len().min(MAX_REASON_BYTES));
-        for line in raw.lines().map(str::trim).filter(|line| !line.is_empty()) {
-            if !reason.is_empty() {
-                reason.push(' ');
-            }
-            reason.push_str(line);
+        let mut reason = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        if reason.is_empty() {
+            reason.clear();
+            reason.push_str("validation failed");
         }
         if reason.len() > MAX_REASON_BYTES {
-            let mut end = 0;
-            for (index, _) in reason.char_indices() {
-                if index > MAX_REASON_BYTES {
-                    break;
-                }
-                end = index;
+            let mut end = MAX_REASON_BYTES;
+            while end > 0 && !reason.is_char_boundary(end) {
+                end -= 1;
             }
             reason.truncate(end);
             reason.push_str("...");
@@ -49,3 +44,26 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    #[test]
+    fn flattens_whitespace_and_newlines() {
+        let error = Error::new("first line\n\r\n\tsecond   line");
+        assert_eq!(error.reason(), "first line second line");
+    }
+
+    #[test]
+    fn gives_empty_errors_a_reason() {
+        assert_eq!(Error::new("\n\t\r").reason(), "validation failed");
+    }
+
+    #[test]
+    fn truncates_long_utf8_at_a_character_boundary() {
+        let error = Error::new("é".repeat(800));
+        assert!(error.reason().len() <= 1027);
+        assert!(error.reason().ends_with("..."));
+    }
+}

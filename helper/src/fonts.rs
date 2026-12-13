@@ -51,14 +51,21 @@ impl FontIndex {
         let mut entries = BTreeMap::new();
         let mut paths = BTreeSet::new();
         for definition in manifest.fonts {
-            if !paths.insert(definition.path.clone()) {
+            let relative = safe_relative(&definition.path)
+                .map_err(|error| Error::new(format!("fonts.yaml: {error}")))?;
+            let license = safe_relative(&definition.license)
+                .map_err(|error| Error::new(format!("fonts.yaml: {error}")))?;
+            let path = relative
+                .to_str()
+                .ok_or_else(|| Error::new("fonts.yaml: font path is not UTF-8"))?
+                .to_owned();
+            if !paths.insert(path.clone()) {
                 return Err(Error::new(format!(
-                    "fonts.yaml: duplicate font path {}",
-                    definition.path
+                    "fonts.yaml: duplicate font path {path}"
                 )));
             }
-            let loaded = load_font(&definition, fonts_root);
-            entries.insert(definition.path, loaded);
+            let loaded = load_font(&definition, &relative, &license, fonts_root);
+            entries.insert(path, loaded);
         }
         Ok(Self { entries })
     }
@@ -72,9 +79,13 @@ impl FontIndex {
     }
 }
 
-fn load_font(definition: &FontDefinition, fonts_root: &Path) -> Result<FontFile, Error> {
-    let relative = safe_relative(&definition.path)?;
-    if !has_extension(&relative, &["ttf", "otf"]) {
+fn load_font(
+    definition: &FontDefinition,
+    relative: &Path,
+    license: &Path,
+    fonts_root: &Path,
+) -> Result<FontFile, Error> {
+    if !has_extension(relative, &["ttf", "otf"]) {
         return Err(Error::new(format!(
             "{}: unsupported font extension",
             definition.path
@@ -88,9 +99,8 @@ fn load_font(definition: &FontDefinition, fonts_root: &Path) -> Result<FontFile,
     {
         return Err(Error::new(format!("{}: invalid sha256", definition.path)));
     }
-    let license = safe_relative(&definition.license)?;
-    resolve_file(fonts_root, &license, MAX_LICENSE_BYTES)?;
-    let (path, size) = resolve_file(fonts_root, &relative, MAX_FONT_BYTES)?;
+    resolve_file(fonts_root, license, MAX_LICENSE_BYTES)?;
+    let (path, size) = resolve_file(fonts_root, relative, MAX_FONT_BYTES)?;
     let bytes = fs::read(&path)
         .map_err(|error| Error::new(format!("{}: cannot read font: {error}", definition.path)))?;
     let digest = Sha256::digest(bytes);
