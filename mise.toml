@@ -38,6 +38,6 @@ run = [
   "cargo test --locked --manifest-path helper/Cargo.toml --all-targets --all-features",
   "cargo test --locked --manifest-path helper/Cargo.toml --doc --all-features",
   "RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-deps --manifest-path helper/Cargo.toml",
-  "cargo deny --manifest-path helper/Cargo.toml check",
+  "cargo deny --manifest-path helper/Cargo.toml check --deny warnings",
   "cargo audit --file helper/Cargo.lock --deny warnings",
 ]
