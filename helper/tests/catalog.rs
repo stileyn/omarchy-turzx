@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use omarchy_turzx::{Catalog, CatalogEntry};
+use omarchy_turzx::{Catalog, CatalogEntry, Error};
 use sha2::{Digest, Sha256};
 
 const DEMO: &str = "demo";
@@ -129,6 +129,13 @@ fn entry_error<'a>(catalog: &'a Catalog, theme_id: &str) -> Option<&'a str> {
 fn bundled_catalog() -> Result<Catalog, Box<dyn std::error::Error>> {
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
     Ok(Catalog::load(&resources)?)
+}
+
+fn catalog_error(directory: &TestDirectory) -> Error {
+    match Catalog::load(&resources(directory)) {
+        Ok(_) => panic!("catalogue unexpectedly loaded"),
+        Err(error) => error,
+    }
 }
 
 #[test]
@@ -278,7 +285,37 @@ themes:
     title: Duplicate
 ",
     )?;
-    assert!(Catalog::load(&resources(&directory)).is_err());
+    let error = catalog_error(&directory);
+    assert!(
+        error.reason().contains("duplicate theme id"),
+        "{}",
+        error.reason()
+    );
+    Ok(())
+}
+
+#[test]
+fn rejects_a_duplicate_catalogue_directory() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let catalog_path = resources(&directory).join("catalog.yaml");
+    fs::write(
+        catalog_path,
+        "version: 1
+themes:
+  - id: demo
+    directory: demo-320x480
+    title: Demo
+  - id: other
+    directory: demo-320x480
+    title: Other
+",
+    )?;
+    let error = catalog_error(&directory);
+    assert!(
+        error.reason().contains("duplicate theme directory"),
+        "{}",
+        error.reason()
+    );
     Ok(())
 }
 
@@ -411,7 +448,7 @@ fn rejects_a_duplicate_yaml_key() -> Result<(), Box<dyn std::error::Error>> {
     let directory = copy_resources()?;
     append_theme(&directory, "STATS: {}\n")?;
     let catalog = Catalog::load(&resources(&directory))?;
-    assert_invalid(&catalog, "duplicate");
+    assert_invalid(&catalog, "duplicate mapping key");
     Ok(())
 }
 
@@ -419,10 +456,18 @@ fn rejects_a_duplicate_yaml_key() -> Result<(), Box<dyn std::error::Error>> {
 fn rejects_a_duplicate_font_path() -> Result<(), Box<dyn std::error::Error>> {
     let directory = copy_resources()?;
     let path = resources(&directory).join("fonts.yaml");
-    let mut text = fs::read_to_string(&path)?;
-    text.push_str("  - license: \"roboto-mono/LICENSE.txt\"\n    path: \"RobotoMono-Regular.ttf\"\n    sha256: \"c3c88e6a2a6b5989b984134fcc51ce69d767fd18025872e8cf416c04c4daaf20\"\n");
-    fs::write(path, text)?;
-    assert!(Catalog::load(&resources(&directory)).is_err());
+    let text = fs::read_to_string(&path)?;
+    let duplicate = "  - license: \"roboto-mono/LICENSE.txt\"\n    path: \"RobotoMono-Regular.ttf\"\n    sha256: \"c3c88e6a2a6b5989b984134fcc51ce69d767fd18025872e8cf416c04c4daaf20\"\n";
+    fs::write(
+        path,
+        text.replace("version: 1", &format!("{duplicate}version: 1")),
+    )?;
+    let error = catalog_error(&directory);
+    assert!(
+        error.reason().contains("duplicate font path"),
+        "{}",
+        error.reason()
+    );
     Ok(())
 }
 
@@ -454,6 +499,25 @@ fn diagnostics_do_not_include_temporary_resource_paths() -> Result<(), Box<dyn s
     let reason = entry_error(&catalog, DEMO).unwrap_or_default();
     let temporary = directory.path().to_string_lossy();
     assert!(!reason.contains(temporary.as_ref()), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn diagnostics_are_single_line() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    append_theme(&directory, "broken: [\n")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    let reason = entry_error(&catalog, DEMO).unwrap_or_default();
+    assert!(!reason.contains('\n') && !reason.contains('\r'), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn rejects_an_unnormalized_resource_path() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(&directory, "PATH: background.png", "PATH: background//png")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "not normalized");
     Ok(())
 }
 

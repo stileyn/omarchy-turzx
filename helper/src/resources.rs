@@ -24,6 +24,10 @@ pub fn safe_relative(value: &str) -> Result<PathBuf, Error> {
     if path.is_absolute() {
         return Err(Error::new(format!("absolute path is not allowed: {value}")));
     }
+    let normalized: PathBuf = path.components().collect();
+    if normalized.as_os_str() != path.as_os_str() {
+        return Err(Error::new(format!("path is not normalized: {value}")));
+    }
     for component in path.components() {
         if !matches!(component, Component::Normal(_)) {
             return Err(Error::new(format!(
