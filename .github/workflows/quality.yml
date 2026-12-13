@@ -1,0 +1,36 @@
+---
+concurrency:
+  cancel-in-progress: true
+  group: "${{ github.workflow }}-${{ github.ref }}"
+jobs:
+  verify:
+    name: "Project checks"
+    permissions:
+      contents: "read"
+    runs-on: "ubuntu-24.04"
+    steps:
+      - name: "Check out the repository"
+        uses: >-  # v7.0.1
+          actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: "false"
+      - name: "Install locked tools"
+        uses: >-  # v5.6.0
+          jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+        with:
+          cache: "false"
+          install_args: "--locked"
+          sha256: >-
+            76af7c63ab8c198f9a3e071839b6b3d1b68697d39e99b9af7d3b3c103abefc1d
+          version: "2026.12.7"
+      - name: "Validate project files and audit tools"
+        run: "mise run check"
+        shell: "bash"
+    timeout-minutes: 15
+name: "Quality"
+"on":
+  pull_request: {}
+  push:
+    branches: ["main"]
+permissions: {}
+...
