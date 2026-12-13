@@ -62,8 +62,7 @@ mise run check-helper
 
 The first command checks documentation, workflow configuration, exposed
 secrets and known vulnerabilities in the development tools. The second checks
-the Rust formatting, lints, tests, licenses and advisories. `mise run
-check-local` additionally validates the local specification and agent files.
+the Rust formatting, lints, tests, licenses and advisories.
 
 ## License
 
