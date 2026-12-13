@@ -24,30 +24,57 @@ The proposal has these responsibilities:
 | --- | --- |
 | Public repository | Runs `Project checks` for all changes, records the exact public SHA, and requires normal review |
 | Private build repository | Owns the self-hosted runner, the disposable VM lifecycle and the trusted build workflow |
-| GitHub App | Installed only on the public repository with read access to contents and write access to checks/statuses |
+| GitHub App | Installed only on the public repository; permissions limited to `contents: read`, `pull_requests: read`, `checks: write`, and the implicit metadata read |
 | Private repository secret | Stores the App private key; it is never exposed to the public repository or a pull request |
+| Host provisioner credential | Registers the private repository runner from outside the guest; it is not available to pull-request code |
 
 The trusted build is started manually by the repository owner with a public pull
 request number and its full SHA. The private workflow:
 
 1. reads the public pull request through the GitHub API;
-2. checks that it is open, targets `main`, comes from a branch in the public
-   repository, and still points to the requested SHA;
-3. starts a fresh KVM guest and a just-in-time runner;
-4. checks out that exact public SHA into the guest;
-5. runs the locked checks and the explicit release build;
-6. posts an `Isolated build` commit status to the public SHA with the App;
-7. destroys the guest after success, failure or cancellation.
+2. checks that it is open, targets `main`, comes from this repository, and still
+   points to the requested SHA;
+3. checks the pull-request author against the owner-maintained allowlist stored
+   only in the private repository; author association or a branch name alone is
+   not enough;
+4. fetches `refs/pull/<number>/merge` and verifies that its first parent is the
+   current `main` SHA and its second parent is the pull-request head SHA; a
+   missing or conflicted test merge fails the run instead of building the head;
+5. starts a fresh KVM guest and a just-in-time runner;
+6. checks out the verified merge commit into the guest;
+7. runs the locked checks and the explicit release build;
+8. posts an `Isolated build` check/status for the merge SHA with the App;
+9. destroys the guest after success, failure or cancellation.
+
+For a push to `main`, the same workflow first verifies that the requested SHA is
+the current protected `main` commit, then builds that merge result. A separate
+post-merge build records the exact `main` SHA; a successful pull-request build
+is not reused for the merged commit.
 
 The public pull request cannot change the private workflow, obtain its runner
 label or read its App secret. The public repository does not use
 `pull_request_target` to execute pull-request code.
 
-The `Isolated build` status is an owner policy, not a universal required check:
-a globally required status would also block external pull requests, which
-cannot use the private runner. `Project checks` remains required for every
-change, and the owner decides whether a trusted change also needs the private
-status before merging.
+The `Isolated build` check is an owner policy, not a universal required check:
+a globally required check would also block external pull requests, which cannot
+use the private runner. `Project checks` remains required for every change, and
+the owner decides whether a trusted change also needs the private check before
+merging. The check is bound to the merge SHA, so a later base update requires a
+new run.
+
+The App has no permission to create repositories, register runners, read
+secrets, modify contents, packages, actions or administration. The App is
+installed on the public repository only.
+
+| GitHub App permission | Level | Why |
+| --- | --- | --- |
+| Metadata | read (implicit) | Required by GitHub |
+| Contents | read | Check out the public merge commit |
+| Pull requests | read | Verify the PR, base, head repository and head SHA |
+| Checks | write | Publish `Isolated build` for the verified merge SHA |
+
+No organization, administration, secrets, actions, packages, issues, deployments
+or workflow permissions are requested.
 
 ## Isolation
 
@@ -73,6 +100,24 @@ build user is unprivileged and the guest has:
 - To roll back, stop and deregister the private runner, destroy remaining
   guests and disable the App installation. The public repository continues
   with GitHub-hosted checks and no local labels.
+
+## Infrastructure Approval List
+
+The following changes require explicit owner approval before execution:
+
+- create the private build repository and enable Actions there;
+- create a GitHub App with `contents: read`, `pull_requests: read` and
+  `checks: write`, installed only on the public repository;
+- store the App private key as a secret in the private repository;
+- register a repository-scoped JIT/ephemeral runner in the private repository
+  using a host provisioner credential kept outside the guest;
+- create the KVM guest image, network allowlist and CPU/memory/disk/time limits;
+- configure the required `Project checks` check and the owner policy for
+  `Isolated build`;
+- grant the host operator the minimum permission to manage the runner lifecycle.
+
+No repository, App, runner, VM, secret or system setting is created by this
+change.
 
 ## Verification Status
 
