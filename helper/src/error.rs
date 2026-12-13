@@ -13,6 +13,7 @@ impl Error {
     #[must_use]
     pub fn new(reason: impl Into<String>) -> Self {
         const MAX_REASON_BYTES: usize = 1024;
+        const ELLIPSIS: &str = "...";
         let raw = reason.into();
         let mut reason = raw.split_whitespace().collect::<Vec<_>>().join(" ");
         if reason.is_empty() {
@@ -20,12 +21,12 @@ impl Error {
             reason.push_str("validation failed");
         }
         if reason.len() > MAX_REASON_BYTES {
-            let mut end = MAX_REASON_BYTES;
+            let mut end = MAX_REASON_BYTES - ELLIPSIS.len();
             while end > 0 && !reason.is_char_boundary(end) {
                 end -= 1;
             }
             reason.truncate(end);
-            reason.push_str("...");
+            reason.push_str(ELLIPSIS);
         }
         Self { reason }
     }
@@ -61,9 +62,23 @@ mod tests {
     }
 
     #[test]
+    fn keeps_a_reason_at_the_limit_without_ellipsis() {
+        let error = Error::new("a".repeat(1024));
+        assert_eq!(error.reason().len(), 1024);
+        assert!(!error.reason().ends_with("..."));
+    }
+
+    #[test]
+    fn counts_the_ellipsis_inside_the_limit() {
+        let error = Error::new("a".repeat(1025));
+        assert_eq!(error.reason().len(), 1024);
+        assert!(error.reason().ends_with("..."));
+    }
+
+    #[test]
     fn truncates_long_utf8_at_a_character_boundary() {
         let error = Error::new("é".repeat(800));
-        assert!(error.reason().len() <= 1027);
+        assert!(error.reason().len() <= 1024);
         assert!(error.reason().ends_with("..."));
     }
 }

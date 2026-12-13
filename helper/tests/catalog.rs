@@ -129,13 +129,18 @@ fn entry_is_valid(catalog: &Catalog, theme_id: &str) -> bool {
         .is_some_and(CatalogEntry::is_valid)
 }
 
-fn entry_error<'a>(catalog: &'a Catalog, theme_id: &str) -> Option<&'a str> {
-    catalog
+fn entry_error<'a>(catalog: &'a Catalog, theme_id: &str) -> &'a str {
+    let entry = catalog
         .entries()
         .iter()
-        .find(|entry| entry.id() == theme_id)
-        .and_then(|entry| entry.summary().err())
-        .map(omarchy_turzx::Error::reason)
+        .find(|entry| entry.id() == theme_id);
+    let Some(entry) = entry else {
+        panic!("{theme_id} is missing from the catalogue");
+    };
+    match entry.summary() {
+        Ok(_) => panic!("{theme_id} unexpectedly passed validation"),
+        Err(error) => error.reason(),
+    }
 }
 
 fn bundled_catalog() -> Result<Catalog, Box<dyn std::error::Error>> {
@@ -498,7 +503,7 @@ fn isolates_a_broken_font_to_the_themes_that_use_it() -> Result<(), Box<dyn std:
     assert!(entry_is_valid(&catalog, "demo"));
     assert!(entry_is_valid(&catalog, "simple-blue"));
     assert!(!entry_is_valid(&catalog, "classic-blue"));
-    let reason = entry_error(&catalog, "classic-blue").unwrap_or_default();
+    let reason = entry_error(&catalog, "classic-blue");
     assert!(reason.contains("checksum mismatch"), "{reason}");
     Ok(())
 }
@@ -508,7 +513,7 @@ fn diagnostics_do_not_include_temporary_resource_paths() -> Result<(), Box<dyn s
     let directory = copy_resources()?;
     replace_theme(&directory, "X: 104", "X: not-a-number")?;
     let catalog = Catalog::load(&resources(&directory))?;
-    let reason = entry_error(&catalog, DEMO).unwrap_or_default();
+    let reason = entry_error(&catalog, DEMO);
     let temporary = directory.path().to_string_lossy();
     assert!(!reason.contains(temporary.as_ref()), "{reason}");
     Ok(())
@@ -519,7 +524,7 @@ fn diagnostics_are_single_line() -> Result<(), Box<dyn std::error::Error>> {
     let directory = copy_resources()?;
     append_theme(&directory, "broken: [\n")?;
     let catalog = Catalog::load(&resources(&directory))?;
-    let reason = entry_error(&catalog, DEMO).unwrap_or_default();
+    let reason = entry_error(&catalog, DEMO);
     assert!(!reason.contains('\n') && !reason.contains('\r'), "{reason}");
     Ok(())
 }
@@ -564,7 +569,7 @@ fn rejects_an_unnormalized_font_reference() -> Result<(), Box<dyn std::error::Er
         "FONT: jetbrains-mono//JetBrainsMono-Bold.ttf",
     )?;
     let catalog = Catalog::load(&resources(&directory))?;
-    let reason = entry_error(&catalog, "classic-blue").unwrap_or_default();
+    let reason = entry_error(&catalog, "classic-blue");
     assert!(reason.contains("not normalized"), "{reason}");
     Ok(())
 }
