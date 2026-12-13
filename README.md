@@ -62,9 +62,10 @@ mise run check-helper
 
 The first command checks documentation, workflow configuration, exposed
 secrets and known vulnerabilities in the development tools. The second checks
-the Rust formatting, lints, tests, licenses and advisories. See
-[docs/ci.md](docs/ci.md) for runner routing, isolation requirements, failure
-handling and rollback.
+the Rust formatting, strict Clippy lints, unit and doc tests, rustdoc, licenses
+and advisories, and builds the helper in Debug and Release with `--locked`.
+GitHub Actions runs both commands in the required `Project checks` job on
+`ubuntu-24.04`.
 
 ## License
 
