@@ -4,17 +4,34 @@ Omarchy TURZX will let you preview and apply dashboard themes to a
 3.5-inch TURZX USB display from the Omarchy bar.
 
 **Status** — The plugin is in the design stage. No installable release is
-available yet.
+available. This change introduces a Rust helper that validates the packaged
+theme catalogue without opening the display. Rendering, the Omarchy widget and
+the serial transport remain future work.
 
-## Planned Features
+## Theme Catalogue
 
-- Browse dashboard themes and preview a layout on your desktop, even when
-  the display is unplugged.
-- Keep the theme's colors, follow the current Omarchy palette, or pick your
-  own colors. Adjust brightness and rotation before applying the changes.
-- Show CPU and GPU load and temperature, memory use, and disk usage on the
-  default dashboard.
-- Restore the selected dashboard after sleep or a USB reconnection.
+The helper ships a closed catalogue of three portrait themes:
+
+| ID | Original directory | Author | Layout |
+| --- | --- | --- | --- |
+| `demo` | `demo-320x480` | USB-monitor-controller contributors | CPU, GPU, memory, disk and time blocks |
+| `classic-blue` | `3.5inchTheme2` | `@mathoudebine` | Icon-heavy rows with JetBrains Mono text |
+| `simple-blue` | `SimpleBlue` | `@takattila` | Large numbers with Generale Mono text |
+
+For every catalogue entry the helper checks the theme YAML, image headers,
+font files, colours and geometry. A broken theme stays visible with its reason
+while the remaining themes stay usable. The helper reads only local files from
+the packaged resource roots; it does not scan neighbouring directories, read
+controller environment variables, open a serial port, read sensors or use the
+network.
+
+The catalogue is data, not a plugin registry. A theme becomes available only
+after its directory is added to the packaged resources and listed in
+`catalog.yaml`. Unknown YAML fields, external commands, unsupported views,
+absolute paths, path traversal and symbolic links are rejected.
+
+See [helper/README.md](helper/README.md) for the resource contract, error
+examples, library choice and verification commands.
 
 ## Hardware
 
@@ -22,32 +39,35 @@ The first target is a 320 × 480 TURZX Rev A display with USB ID `1a86:5722`.
 The USB ID alone does not establish compatibility. Physical testing is still
 pending.
 
-The plan is to use [USB-monitor-controller][controller] in a separate
-process to render dashboards and communicate with the display. The plugin
-will provide the controls in Omarchy.
+The display uses its USB CDC serial interface. The Omarchy interface stays in
+QML and talks to one user process over stdin and stdout. The helper renders
+frames and owns the serial port in later milestones.
 
 ## Contributing
 
 Keep each pull request focused on one problem. Write the title, description,
-commit messages, and documentation in English. Explain what changes for the
-user, why the change is needed, and how you verified it. Distinguish tests
-on a physical display from simulator results.
+commit messages and documentation in English. Explain what changes for the
+user, why the change is needed and how you verified it. Distinguish tests on a
+physical display from simulator results.
 
 To run the repository checks on Linux x86-64, install [mise][mise], review
-`mise.toml`, and run the following commands from the repository root.
+`mise.toml`, and run the following commands from the repository root:
 
 ```bash
 mise trust
 mise install --locked
 mise run check
+mise run check-helper
 ```
 
-These checks cover documentation, workflow configuration, exposed secrets,
-and known vulnerabilities in the development tools.
+The first command checks documentation, workflow configuration, exposed
+secrets and known vulnerabilities in the development tools. The second checks
+the Rust formatting, lints, tests, licenses and advisories. `mise run
+check-local` additionally validates the local specification and agent files.
 
 ## License
 
 This project is licensed under [GPL-3.0-only](LICENSE).
 
-[controller]: https://gitlab.com/ooo.manu.ooo/usb-monitor-controller
+[controller]: https://github.com/zx97/usb-monitor-controller
 [mise]: https://mise.jdx.dev/getting-started.html
