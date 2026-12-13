@@ -1,4 +1,4 @@
-# Reference previews
+# Reference Previews
 
 These PNG files were produced with the fixed metrics in
 `../fixtures/demo-metrics.yaml`. They are retained as independent inputs for the
@@ -15,3 +15,9 @@ The preview milestone must compare decoded pixels against these files, not
 regenerate them from the code under test. If a renderer differs, record the
 area, the number of differing pixels and the cause before changing either the
 renderer or the reference.
+
+`verify` reports the total differing pixels and how many fall outside a text
+box, including two pixels of rasterization bleed. Differences outside text are
+structural and must be zero. The references were produced with FreeType 2.15.0;
+another FreeType version may change glyph antialiasing inside text boxes. That
+difference is reported separately and does not replace the fixed reference.

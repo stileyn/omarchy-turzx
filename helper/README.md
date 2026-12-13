@@ -47,9 +47,11 @@ another theme and does not write into the theme directory.
 
 The fixed PNG files in `tests/reference/` are independent inputs. They are never
 regenerated from the renderer under test. A test decodes both images and reports
-the number and bounding box of differing pixels for each theme. A mismatch is a
-failure until the renderer is corrected or the visual change is explicitly
-agreed and the reference is replaced from a separate source.
+the total number of differing pixels and how many lie outside a text box,
+including two pixels of rasterization bleed. Layout, background, graph and
+colour differences must be zero. Glyph
+antialiasing inside text boxes can differ when the system FreeType version is
+not the reference version; the count and area are still reported.
 
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
@@ -122,7 +124,14 @@ therefore uses the maintained `serde-saphyr` parser directly:
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Typed catalogue, font manifest and theme subset |
 | `serde-saphyr` | 3.0.0 | MIT OR Apache-2.0 | YAML parsing after size and path checks |
 | `imagesize` | 0.15.0 | MIT | PNG/JPEG dimensions from headers before decoding |
+| `png` | 0.18.1 | MIT OR Apache-2.0 | Local PNG decoding and preview encoding |
+| `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font integrity checks |
+
+The system FreeType library is used at build and runtime. The preserved
+references were produced with FreeType 2.15.0. A different library version can
+change glyph antialiasing inside text boxes; the comparison reports that count
+separately and never accepts differences outside text.
 
 `bezel` was reviewed at `3f6144fe7dce7c14f2d79a8f23bbe27e0315e353`. Its theme
 crate is part of a larger Tauri workspace and targets a different native theme
