@@ -1,91 +1,91 @@
-# CI and the Isolated Runner
+# CI and the Isolated Build Path
 
-The `Project checks` job keeps the same name and commands on both runner
-platforms. The workflow chooses the runner before the job starts.
+The public repository keeps `Project checks` on GitHub-hosted `ubuntu-24.04`
+for every pull request and for pushes to `main`. It does not contain a
+self-hosted runner label and cannot route a public pull request to the local
+machine. This preserves independent access control for the local build.
 
-## Routing
+## Current Public CI
 
-| Event | Runner |
+`Project checks` runs the existing locked checks and the explicit Rust builds.
+External, fork and Dependabot pull requests use the same GitHub-hosted path as
+trusted pull requests. A public workflow change cannot select a local runner
+because the public repository has no local runner registration.
+
+## Proposed Private Build Repository
+
+A trusted build for a public revision will use a separate private repository.
+The private repository has its own repository-level runner and is not readable
+or writable from the public repository.
+
+The proposal has these responsibilities:
+
+| Component | Responsibility |
 | --- | --- |
-| Pull request from a fork, Dependabot, or another untrusted source | `ubuntu-24.04` |
-| Push to `main` while `TRUSTED_RUNNER_ENABLED` is not `true` | `ubuntu-24.04` |
-| Same-repository pull request while `TRUSTED_RUNNER_ENABLED` is not `true` | `ubuntu-24.04` |
-| Push to `main` while `TRUSTED_RUNNER_ENABLED` is `true` | `self-hosted`, `linux`, `x64`, `omarchy-turzx` |
-| Same-repository non-Dependabot pull request while `TRUSTED_RUNNER_ENABLED` is `true` | `self-hosted`, `linux`, `x64`, `omarchy-turzx` |
+| Public repository | Runs `Project checks` for all changes, records the exact public SHA, and requires normal review |
+| Private build repository | Owns the self-hosted runner, the disposable VM lifecycle and the trusted build workflow |
+| GitHub App | Installed only on the public repository with read access to contents and write access to checks/statuses |
+| Private repository secret | Stores the App private key; it is never exposed to the public repository or a pull request |
 
-The repository variable `TRUSTED_RUNNER_ENABLED` defaults to unset, which keeps
-the existing GitHub-hosted path. Enabling it is a separate owner decision made
-after the runner registration and isolation checks are approved.
+The trusted build is started manually by the repository owner with a public pull
+request number and its full SHA. The private workflow:
 
-The route does not run code from forks on the local machine. A fork cannot
-select labels through the workflow expression because its head repository is not
-this repository. A same-repository branch is written by someone with write
-access and is treated as trusted by the repository policy. Reviewers must still
-inspect workflow changes in those branches.
+1. reads the public pull request through the GitHub API;
+2. checks that it is open, targets `main`, comes from a branch in the public
+   repository, and still points to the requested SHA;
+3. starts a fresh KVM guest and a just-in-time runner;
+4. checks out that exact public SHA into the guest;
+5. runs the locked checks and the explicit release build;
+6. posts an `Isolated build` commit status to the public SHA with the App;
+7. destroys the guest after success, failure or cancellation.
 
-## Trust Boundary
+The public pull request cannot change the private workflow, obtain its runner
+label or read its App secret. The public repository does not use
+`pull_request_target` to execute pull-request code.
 
-A self-hosted runner is not a sandbox by itself. GitHub recommends ephemeral
-runners for automation and warns that persistent self-hosted runners can be
-compromised by untrusted code. This repository therefore uses a local runner
-only for the trusted routes above, and only after the following conditions are
-met outside the pull request:
+The `Isolated build` status is an owner policy, not a universal required check:
+a globally required status would also block external pull requests, which
+cannot use the private runner. `Project checks` remains required for every
+change, and the owner decides whether a trusted change also needs the private
+status before merging.
 
-- the runner is a just-in-time or `--ephemeral` runner;
-- it runs inside a newly created Linux x86-64 virtual machine with KVM;
-- registration credentials stay outside the guest;
-- the build user is unprivileged;
-- the guest has no host home, host checkout, SSH keys, container socket,
-  Omarchy session, USB device, or local-network access;
-- outbound access is restricted to GitHub Actions and dependency sources;
-- CPU, memory, disk and time are bounded;
-- the guest and its disk are destroyed after success, failure or cancellation;
-- no cache or workspace is reused between jobs;
-- logs contain no host identifiers, user paths, tokens or local environment.
+## Isolation
 
-Workflows must not use `pull_request_target` to run pull-request code. The
-trusted route is selected by the repository variable and the same-repository
-condition, not by a label supplied inside the pull request.
+The private runner is a just-in-time or `--ephemeral` runner with a repository
+scope. It must run in a newly created Linux x86-64 KVM virtual machine. The
+build user is unprivileged and the guest has:
 
-The workflow auditor has one scoped exception for its `self-hosted-runner`
-finding. It is limited to the `quality.yml` route described here and is
-reviewed together with the runner registration. All other workflow checks stay
-strict.
-
-## Commands
-
-Every runner executes the same checks:
-
-```sh
-mise install --locked
-mise run check
-mise run check-helper
-cargo build --locked --manifest-path helper/Cargo.toml --release
-```
-
-`cargo build --locked --release` is an explicit build check; it does not publish
-an artifact. `mise run check-helper` also runs locked Clippy, tests, doc tests,
-rustdoc with warnings denied, cargo-deny and cargo-audit.
+- no host home, host checkout, SSH keys or container socket;
+- no Omarchy session, USB device or local-network access;
+- outbound access only to GitHub Actions and dependency sources;
+- bounded CPU, memory, disk and time;
+- no cache, workspace or disk reuse between jobs;
+- no host identifiers, user paths, tokens or local environment in logs.
 
 ## Failure, Cancellation and Rollback
 
-- A missing runner leaves the job queued; it is not a success. GitHub fails a
-  queued job after its timeout, and the required `Project checks` status stays
-  unsatisfied.
-- Cancelling a job must destroy the virtual machine and its disk. The next job
-  must start from a fresh guest, not a paused or reused one.
+- A missing runner leaves the job queued; it is not a success.
+- Cancelling a job destroys the guest and its disk. The next job starts clean.
 - A timeout, spawn failure, missing tool, failed check or failed build is a
-  failed job. No warning is converted into success.
-- To roll back, unset `TRUSTED_RUNNER_ENABLED`, destroy the registration and
-  any remaining guests, then rerun the same revision on `ubuntu-24.04`. The
-  workflow must not require the local runner for external pull requests.
-- Do not move a running job between platforms. Rerun the whole job from a clean
-  checkout.
+  failed job. Warnings are not converted into success.
+- The public `Project checks` result remains independent. A cancelled or
+  absent private run cannot mark it successful.
+- To roll back, stop and deregister the private runner, destroy remaining
+  guests and disable the App installation. The public repository continues
+  with GitHub-hosted checks and no local labels.
 
 ## Verification Status
 
-The routing and commands are part of this change. The local virtual machine,
-runner registration, credential placement, network restrictions, cancellation
-cleanup and final host rollback require system-level approval and are not
-performed from this repository. Until that approval is recorded, the opt-in
-variable stays unset and `Project checks` runs on GitHub-hosted infrastructure.
+The public `Project checks` path is implemented and tested on GitHub-hosted
+infrastructure. The private repository, App, runner registration and VM are not
+created. The following require separate approval and are not claimed as tested:
+
+- private repository creation and App installation;
+- JIT/ephemeral runner registration;
+- guest isolation from host files, sockets, USB and local network;
+- cancellation cleanup and missing-runner behaviour;
+- the private `Isolated build` run and its status;
+- rollback from the private path to GitHub-hosted checks.
+
+Until that approval is recorded, no system settings are changed and no local
+runner is registered.
