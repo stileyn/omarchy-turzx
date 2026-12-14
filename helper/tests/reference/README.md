@@ -1,4 +1,4 @@
-# Reference previews
+# Reference Previews
 
 These PNG files were produced with the fixed metrics in
 `../fixtures/demo-metrics.yaml`. They are retained as independent inputs for the
@@ -15,3 +15,14 @@ The preview milestone must compare decoded pixels against these files, not
 regenerate them from the code under test. If a renderer differs, record the
 area, the number of differing pixels and the cause before changing either the
 renderer or the reference.
+
+`verify` fails on any differing pixel and reports the total and how many fall
+outside a text box. The references were produced with FreeType 2.15.0. The
+bundled 2.13.2 renderer can change glyph antialiasing, and `classic-blue` now
+draws the corrected `MEMORY.VIRTUAL.USED` value. Those findings require explicit
+reference review; they are not an accepted baseline, and the reference is never
+rewritten from the renderer output.
+
+The architect-approved decoded RGB hashes are recorded in
+[`../../README.md`](../../README.md) and pinned by a regression test. They are
+not replacements for these independent reference files.

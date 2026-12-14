@@ -235,6 +235,58 @@ fn rejects_a_wrong_image_size() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn rejects_a_corrupted_png_with_a_valid_header() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let path = resources(&directory)
+        .join("themes")
+        .join(DEMO_DIRECTORY)
+        .join("background.png");
+    let bytes = fs::read(&path)?;
+    let truncated = bytes.get(..100).ok_or("fixture is too small")?;
+    fs::write(&path, truncated)?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "cannot decode image");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_non_png_image_for_preview() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    let theme = resources(&directory).join("themes").join(DEMO_DIRECTORY);
+    fs::rename(theme.join("background.png"), theme.join("background.jpg"))?;
+    replace_theme(&directory, "PATH: background.png", "PATH: background.jpg")?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "only PNG images");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_nested_memory_interval_above_the_limit() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(
+        &directory,
+        "    VIRTUAL:\n",
+        "    VIRTUAL:\n      INTERVAL: 4000\n",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "expected 0 to 3600");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_nested_disk_interval_above_the_limit() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(
+        &directory,
+        "    USED:\n",
+        "    USED:\n      INTERVAL: 4000\n",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "expected 0 to 3600");
+    Ok(())
+}
+
+#[test]
 fn rejects_an_unknown_field() -> Result<(), Box<dyn std::error::Error>> {
     let directory = copy_resources()?;
     append_theme(&directory, "EVIL: true\n")?;

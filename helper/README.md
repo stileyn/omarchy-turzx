@@ -1,9 +1,9 @@
 # Rust Helper
 
 The helper is a Cargo package that becomes the single user process behind
-the Omarchy plugin. This milestone covers only the local theme catalogue. It
-does not render a frame, start a service, open `/dev/tty*`, collect sensor data
-or use the network.
+the Omarchy plugin. This milestone covers the local theme catalogue and
+deterministic PNG previews. It does not start a service, open `/dev/tty*`,
+collect real sensor data or use the network.
 
 ## Catalogue Contract
 
@@ -23,12 +23,75 @@ its name and reason while other themes stay usable. The summary includes the
 author, display size, orientation and counts of images, static texts and
 metric views.
 
+## Preview Contract
+
+`tests/fixtures/demo-metrics.yaml` fixes the input frame: display size,
+orientation, timestamp, CPU, GPU, memory and disk values. The renderer consumes
+only this snapshot, the validated theme layout and packaged resources. It does
+not call the sensor code, open a serial port or follow links outside the theme
+and font roots.
+
+The output is an in-memory 320 × 480 RGB frame. Static background images and
+static text are drawn first, then metric text and graphs in theme order. Text
+uses the packaged font, size, colour, anchor and optional background image.
+Percentages use integer rounding; temperatures use whole degrees; frequency uses
+two decimals in GHz; memory uses MiB; disk uses decimal gigabytes. An
+unavailable metric renders `--` without a unit instead of reusing stale data.
+`MEMORY.VIRTUAL.USED` is drawn when the theme enables it. A progress bar is
+empty at 0 %, uses `floor(fraction * width)` otherwise and fills completely at
+100 %.
+
+Preview rendering is limited to the documented catalogue subset. A missing
+font, image or required field, or an unsupported view, leaves the theme
+unavailable with its validation reason. Catalogue validation decodes PNG content,
+and the renderer rechecks each image against its declared size; text and graph
+backgrounds must be 320 × 480. The renderer does not fall back to another theme
+and does not write into the theme directory. The `preview` command refuses an
+output path inside the packaged resources. PNG output is written to a temporary
+file, finished through the encoder, and renamed; a failed write removes the
+temporary file.
+
+## Reference Comparison
+
+The fixed PNG files in `tests/reference/` are independent inputs. They are never
+regenerated from the renderer under test. `verify` fails on any differing pixel
+and reports the total and how many differences lie outside text boxes. No
+difference is treated as success.
+
+The references were produced with FreeType 2.15.0. The bundled 2.13.2 toolchain
+can change glyph antialiasing, and `classic-blue` now draws the corrected
+`MEMORY.VIRTUAL.USED` value. Those findings must be resolved by the reference
+review; they are not recorded as an accepted baseline, and the reference files
+are never rewritten from the renderer output.
+
+## Approved Frames
+
+The architect visually approved the three current frames at revision
+`e04aa6adaf29c27e2fdc1e1ec7593dae3016a7f0`. The regression test pins the
+SHA-256 of their decoded RGB bytes:
+
+| Theme | SHA-256 |
+| --- | --- |
+| `demo` | `e77915c20354b85b705ede382031ce326bcd645d2ea127bc737fe21cdb3d5ff4` |
+| `classic-blue` | `9b15d09eb76d607eb3b94b3a5c5d3985224d3cb8524c171ea8c842c201fabfdc` |
+| `simple-blue` | `243b0d62783c3ed5f95e3245b5e4586a6bda6035b53354690e2554d8793124e5` |
+
+These are approved frames, not replacements for the independent reference
+PNGs. The original references remain the migration inputs and are never
+rewritten from the renderer output.
+
+The preview frame is then quantized exactly as the Rev A RGB565 stream does
+(`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
+A separate decoder reconstructs RGB pixels from those bytes without calling the
+encoder. The decoded frame must equal the preview after the same quantization at
+every pixel. This check stays in memory; it does not open a device.
+
 ## Supported Resources
 
 The supported theme subset covers the three accepted layouts:
 
 - a 320 × 480 portrait background;
-- static PNG or JPEG images referenced by `PATH`;
+- static PNG images referenced by `PATH`;
 - static text with local fonts, colours and optional background images;
 - CPU, GPU, memory, disk and date sections with `TEXT` and `GRAPH` views.
 
@@ -72,6 +135,13 @@ was built in isolation. It is not used:
   `include_str!` and resolves resource paths through process environment and
   executable ancestors.
 
+`tsm-monitor::preview` was also reviewed at the same revision. It compiles, but
+it drives the full monitor and simulated display stack, adds sensor, serial and
+network dependencies, and rasterizes text with `ab_glyph`. The preserved
+references were produced with FreeType. The preview therefore keeps a small
+renderer over the validated catalogue subset and uses FreeType for text instead
+of importing the TSM engine.
+
 `serde_yaml_ng` was also rejected: `cargo audit` reports its
 `unsafe-libyaml` dependency as unmaintained (RUSTSEC-2024-0449). The helper
 therefore uses the maintained `serde-saphyr` parser directly:
@@ -80,8 +150,15 @@ therefore uses the maintained `serde-saphyr` parser directly:
 | --- | --- | --- | --- |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Typed catalogue, font manifest and theme subset |
 | `serde-saphyr` | 3.0.0 | MIT OR Apache-2.0 | YAML parsing after size and path checks |
-| `imagesize` | 0.15.0 | MIT | PNG/JPEG dimensions from headers before decoding |
+| `imagesize` | 0.15.0 | MIT | PNG dimensions from headers before decoding |
+| `png` | 0.18.1 | MIT OR Apache-2.0 | Local PNG decoding and preview encoding |
+| `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font integrity checks |
+
+FreeType 2.13.2 is compiled through the `freetype-sys` bundled source, so the
+build does not require a system development package. The references were
+produced with FreeType 2.15.0; glyph antialiasing inside text boxes can differ
+from that toolchain. Structural pixels must still match.
 
 `bezel` was reviewed at `3f6144fe7dce7c14f2d79a8f23bbe27e0315e353`. Its theme
 crate is part of a larger Tauri workspace and targets a different native theme
@@ -105,6 +182,19 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 unavailable, because the gallery must show it. `--check` additionally fails
 when any listed theme is invalid.
 
+The preview commands are:
+
+```sh
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  preview --resources helper/resources --theme demo --output /tmp/demo.png
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  verify --resources helper/resources --references helper/tests/reference
+```
+
+`preview` writes one deterministic PNG for the selected theme. `verify` renders
+all three reference themes, compares decoded pixels with the fixed files, prints
+the differing pixel count and exits nonzero on a mismatch.
+
 ## Verification
 
 ```sh
@@ -122,12 +212,15 @@ This runs:
 The tests cover all three accepted themes, the catalogue and font manifests,
 the preserved reference hashes, corrupted theme copies, wrong types, missing
 resources, path escapes, symlinks, image sizes, colour ranges, geometry,
-limits, unknown fields and external commands. The CLI test runs a catalogue
-scan with no serial device and checks that the process does not require a tty.
+limits, unknown fields and external commands. Preview tests render each theme
+with the fixed snapshot, compare every decoded pixel with the preserved PNG and
+check the RGB565 encode/decode round trip at every pixel. The CLI test runs a
+catalogue scan with no serial device and checks that the process does not
+require a tty.
 
 ## Scope
 
-This milestone does not include PNG rendering, fonts in a framebuffer, the
-RGB565 stream, a profile, a service protocol, the Omarchy widget or the serial
-port. Reference images and demo metrics are kept only as inputs for the next
-milestone.
+This milestone includes deterministic PNG rendering, the fixed preview input,
+reference comparison and in-memory RGB565 verification. It does not include a
+profile, a service protocol, the Omarchy widget, a serial transport or a
+physical display.
