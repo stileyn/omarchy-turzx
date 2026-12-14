@@ -33,13 +33,20 @@ opened.
 ## Ownership and Access
 
 The helper uses an exclusive `flock` on the opened tty and sets the kernel
-`TIOCEXCL` flag, so another open of the same tty fails with `EBUSY`. It closes
-the port on every error. A second helper instance does not send commands while
-the first owns the port. After opening and before applying any terminal
-settings, `fstat` must match the tty device number read from sysfs; a
-replacement between discovery and open is rejected without reconfiguring the
-wrong device. A third-party process that already holds a descriptor is reported
-as busy if it prevents the open.
+`TIOCEXCL` flag, so another open of the same tty fails with `EBUSY`. On drop it
+clears exclusivity with `TIOCNXCL` before closing the descriptor, so a
+completed, failed or timed-out run never leaves the tty exclusive. No worker
+thread or duplicated descriptor outlives a deadline. It closes the port on
+every error. A second helper instance does not send commands while the first
+owns the port.
+
+After opening and before applying any terminal settings, `fstat` must match the
+tty device number read from sysfs; a replacement between discovery and open is
+rejected without reconfiguring the wrong device. Immediately after opening and
+before applying terminal settings, the helper also re-reads all D1 sysfs fields
+for that tty and compares the full USB identity with the discovery result before
+sending HELLO. A third-party process that
+already holds a descriptor is reported as busy if it prevents the open.
 
 The repository ships a narrow udev rule for the target only:
 
@@ -96,8 +103,10 @@ with the same truncation as the reference encoder. Frames are RGB565
 little-endian, sent after a rectangle header in chunks of `panel_width * 8`
 bytes. The header and payload are written separately, and short writes are
 completed or fail explicitly. A frame has a six-second operation deadline and
-aborts after one second without write progress; the deadline also bounds the
-output drain. Read operations require the first byte within one second.
+aborts after one second without write progress. Completion waits until the
+kernel output queue is empty, checked through `TIOCOUTQ` under the same
+deadline; no extra descriptor is created for that wait. Read operations require
+the first byte within one second.
 
 ## Control Image and Limits
 
@@ -111,6 +120,8 @@ The simulator and pseudo-terminal tests cover selection, delayed and stale
 HELLO responses, unknown responses, kernel exclusivity, a wrong descriptor
 before configuration, explicit 8N1, invalid brightness before writes, the
 six-second frame deadline, one-second progress, bounded draining, RGB565 bytes,
-single-application rotation and rectangle bounds. A physical write requires
-the udev ACL or equivalent permission for the active user. Without that access
-the helper reports the permission failure and leaves the device untouched.
+single-application rotation, post-open USB identity changes, two consecutive
+runs after success, and port release after a HELLO error or timeout. A physical
+write requires the udev ACL or equivalent permission for the active user.
+Without that access the helper reports the permission failure and leaves the
+device untouched.

@@ -9,8 +9,6 @@ use std::io::{Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::sync::mpsc;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use nix::fcntl::{FcntlArg, Flock, FlockArg, OFlag, fcntl};
@@ -19,7 +17,7 @@ use nix::sys::termios::{
     BaudRate, ControlFlags, InputFlags, LocalFlags, OutputFlags, SetArg, SpecialCharacterIndices,
     cfmakeraw, cfsetispeed, cfsetospeed, tcgetattr, tcsetattr,
 };
-use rustix::termios::ioctl_tiocexcl;
+use rustix::termios::{ioctl_tiocexcl, ioctl_tiocnxcl};
 
 use crate::error::Error;
 use crate::image::RgbImage;
@@ -68,8 +66,7 @@ pub trait Link {
     /// Returns an error when the link cannot flush.
     fn flush_input(&mut self) -> Result<(), Error>;
 
-    /// Waits until the output queue has been transmitted or the deadline
-    /// expires.
+    /// Waits until the kernel output queue is empty or the deadline expires.
     ///
     /// # Errors
     ///
@@ -127,7 +124,21 @@ impl SerialLink {
     /// Returns an error when the port is busy, cannot be opened, or terminal
     /// settings cannot be applied.
     pub fn open(path: &Path) -> Result<Self, Error> {
-        Self::open_inner(path, None)
+        Self::open_inner(path, None, || Ok(()))
+    }
+
+    /// Opens a tty, verifies its device number and runs `check` before
+    /// applying terminal settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the port is busy, the descriptor is not the
+    /// expected device, `check` fails, or terminal settings cannot be applied.
+    pub fn open_checked<F>(path: &Path, expected_rdev: u64, check: F) -> Result<Self, Error>
+    where
+        F: FnOnce() -> Result<(), Error>,
+    {
+        Self::open_inner(path, Some(expected_rdev), check)
     }
 
     /// Opens a tty and verifies its device number before configuring it.
@@ -137,10 +148,13 @@ impl SerialLink {
     /// Returns an error when the port is busy, the descriptor is not the
     /// expected device, or terminal settings cannot be applied.
     pub fn open_verified(path: &Path, expected_rdev: u64) -> Result<Self, Error> {
-        Self::open_inner(path, Some(expected_rdev))
+        Self::open_inner(path, Some(expected_rdev), || Ok(()))
     }
 
-    fn open_inner(path: &Path, expected_rdev: Option<u64>) -> Result<Self, Error> {
+    fn open_inner<F>(path: &Path, expected_rdev: Option<u64>, check: F) -> Result<Self, Error>
+    where
+        F: FnOnce() -> Result<(), Error>,
+    {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -156,7 +170,14 @@ impl SerialLink {
         }
         ioctl_tiocexcl(locked.as_fd())
             .map_err(|error| Error::new(format!("cannot make serial port exclusive: {error}")))?;
-        configure(&locked)?;
+        if let Err(error) = check() {
+            let _ = ioctl_tiocnxcl(locked.as_fd());
+            return Err(error);
+        }
+        if let Err(error) = configure(&locked) {
+            let _ = ioctl_tiocnxcl(locked.as_fd());
+            return Err(error);
+        }
         Ok(Self { locked })
     }
 
@@ -181,8 +202,17 @@ impl SerialLink {
             .map_err(|(_, error)| Error::new(format!("serial port is busy: {error}")))?;
         ioctl_tiocexcl(locked.as_fd())
             .map_err(|error| Error::new(format!("cannot make serial port exclusive: {error}")))?;
-        configure(&locked)?;
+        if let Err(error) = configure(&locked) {
+            let _ = ioctl_tiocnxcl(locked.as_fd());
+            return Err(error);
+        }
         Ok(Self { locked })
+    }
+}
+
+impl Drop for SerialLink {
+    fn drop(&mut self) {
+        let _ = ioctl_tiocnxcl(self.locked.as_fd());
     }
 }
 
@@ -270,37 +300,43 @@ impl Link for SerialLink {
     }
 
     fn drain(&mut self, deadline: Instant) -> Result<(), Error> {
+        wait_for_output(|| pending_output(self.locked.as_fd()), deadline)
+    }
+}
+
+fn wait_for_output(
+    mut pending: impl FnMut() -> Result<u32, Error>,
+    deadline: Instant,
+) -> Result<(), Error> {
+    loop {
+        if pending()? == 0 {
+            return Ok(());
+        }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(Error::new("serial output drain timed out"));
         }
-        let file =
-            self.locked.as_fd().try_clone_to_owned().map_err(|error| {
-                Error::new(format!("cannot duplicate serial descriptor: {error}"))
-            })?;
-        let file = File::from(file);
-        let (sender, receiver) = mpsc::channel();
-        let worker = thread::spawn(move || {
-            let _ = sender.send(nix::sys::termios::tcdrain(file.as_fd()));
-        });
-        match receiver.recv_timeout(remaining) {
-            Ok(result) => {
-                let _ = worker.join();
-                result.map_err(|error| Error::new(format!("cannot drain serial output: {error}")))
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                let _ = nix::sys::termios::tcflush(
-                    self.locked.as_fd(),
-                    nix::sys::termios::FlushArg::TCOFLUSH,
-                );
-                drop(worker);
-                Err(Error::new("serial output drain timed out"))
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                Err(Error::new("serial output drain worker stopped"))
-            }
-        }
+        std::thread::sleep(remaining.min(Duration::from_millis(10)));
     }
+}
+
+#[expect(
+    unsafe_code,
+    reason = "TIOCOUTQ has no safe wrapper; it reads one c_int from the tty"
+)]
+fn pending_output(fd: std::os::fd::BorrowedFd<'_>) -> Result<u32, Error> {
+    use std::os::fd::AsRawFd as _;
+
+    let mut pending: nix::libc::c_int = 0;
+    // SAFETY: TIOCOUTQ writes one c_int to the valid pointer.
+    let result = unsafe { nix::libc::ioctl(fd.as_raw_fd(), nix::libc::TIOCOUTQ, &mut pending) };
+    if result == -1 {
+        return Err(Error::new(format!(
+            "cannot read serial output queue: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
+    Ok(u32::try_from(pending.max(0)).unwrap_or(0))
 }
 
 fn poll_until(
@@ -801,6 +837,45 @@ mod tests {
     }
 
     #[test]
+    fn checked_open_runs_the_identity_check_before_settings()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let pty = nix::pty::openpty(None, None)?;
+        let slave = File::from(pty.slave);
+        let path = std::fs::read_link(format!("/proc/self/fd/{}", slave.as_raw_fd()))?;
+        let expected = nix::sys::stat::stat(&path)?.st_rdev;
+        let mut hostile = tcgetattr(slave.as_fd())?;
+        hostile
+            .control_flags
+            .remove(ControlFlags::CSIZE | ControlFlags::PARENB | ControlFlags::CSTOPB);
+        hostile
+            .control_flags
+            .insert(ControlFlags::CS7 | ControlFlags::PARENB | ControlFlags::CSTOPB);
+        hostile
+            .local_flags
+            .insert(LocalFlags::ECHO | LocalFlags::ICANON);
+        tcsetattr(slave.as_fd(), SetArg::TCSANOW, &hostile)?;
+
+        let mut checked = false;
+        let link = SerialLink::open_checked(&path, expected, || {
+            let settings = tcgetattr(slave.as_fd())
+                .map_err(|error| Error::new(format!("cannot read settings: {error}")))?;
+            assert!(settings.local_flags.contains(LocalFlags::ECHO));
+            checked = true;
+            Ok(())
+        })?;
+        assert!(checked);
+        let settings = tcgetattr(link.locked.as_fd())?;
+        assert_eq!(
+            settings.control_flags & ControlFlags::CSIZE,
+            ControlFlags::CS8
+        );
+        assert!(!settings.control_flags.contains(ControlFlags::PARENB));
+        assert!(!settings.control_flags.contains(ControlFlags::CSTOPB));
+        assert!(!settings.local_flags.contains(LocalFlags::ECHO));
+        Ok(())
+    }
+
+    #[test]
     fn open_verified_rejects_a_wrong_device_before_configuring()
     -> Result<(), Box<dyn std::error::Error>> {
         let pty = nix::pty::openpty(None, None)?;
@@ -827,6 +902,19 @@ mod tests {
         };
         assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
         Ok(())
+    }
+
+    #[test]
+    fn output_drain_returns_when_the_queue_is_empty() {
+        assert!(wait_for_output(|| Ok(0), Instant::now() + Duration::from_secs(1)).is_ok());
+    }
+
+    #[test]
+    fn output_drain_stops_at_the_deadline() {
+        let started = Instant::now();
+        let result = wait_for_output(|| Ok(1), Instant::now() + Duration::from_millis(30));
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

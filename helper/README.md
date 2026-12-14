@@ -107,15 +107,20 @@ and the preview with its checksum reason.
 For device access, discovery requires the exact sysfs identity and an active
 local session. The opened tty is locked with `flock` and kernel `TIOCEXCL`, and
 `fstat` checks the device number before any terminal settings are applied.
-HELLO discards stale input, waits up to one second for the first byte, and
-completes a started response within six seconds with one second of progress at
-most. Silence is accepted only after exact D1 validation; short, unknown and
-non-3.5 responses are errors. The port is configured explicitly for 115200 8N1
-with RTS/CTS. A frame has a six-second overall deadline, aborts after one second
-without progress and drains the output queue within the deadline. Brightness is
-validated before the port is opened, and a flipped rotation is rendered once in
-the base layout and applied by the orientation command. The udev rule uses
-`uaccess` and matches serial, interface and driver environment fields.
+Dropping the link clears exclusivity with `TIOCNXCL`, so the next run can open
+the port even if an old descriptor lingered. After opening and before applying
+terminal settings, all D1 sysfs fields are re-read and compared with the
+selected USB identity, then HELLO is sent. HELLO
+discards stale input, waits up to one second for the first byte, and completes a
+started response within six seconds with one second of progress at most.
+Silence is accepted only after exact D1 validation; short, unknown and non-3.5
+responses are errors. The port is configured explicitly for 115200 8N1 with
+RTS/CTS. A frame has a six-second overall deadline and aborts after one second
+without progress; completion waits for the kernel output queue to empty using
+`TIOCOUTQ`, without creating another descriptor. Brightness is validated before
+the port is opened, and a flipped rotation is rendered once in the base layout
+and applied by the orientation command. The udev rule uses `uaccess` and matches
+serial, interface and driver environment fields.
 
 Palette modes:
 

@@ -116,6 +116,26 @@ impl Detector {
         }
     }
 
+    /// Re-reads the full D1 identity of an already selected tty.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the tty name is invalid or its sysfs identity no
+    /// longer matches the selected device.
+    pub fn verify(&self, expected: &Device) -> Result<(), Error> {
+        let Some(name) = expected.tty.file_name().and_then(|name| name.to_str()) else {
+            return Err(Error::new("selected tty has no device name"));
+        };
+        let class_entry = self.sys_root.join("class/tty").join(name);
+        let Some(device) = self.read_device(name, &class_entry) else {
+            return Err(Error::new("TURZX USB identity disappeared after open"));
+        };
+        if device != *expected {
+            return Err(Error::new("TURZX USB identity changed after open"));
+        }
+        Ok(())
+    }
+
     fn require_active_session(&self, session: &str) -> Result<(), Error> {
         let path = self.run_root.join("systemd/sessions").join(session);
         let content = fs::read_to_string(&path).map_err(|error| {

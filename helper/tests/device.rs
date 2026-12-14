@@ -97,6 +97,29 @@ fn selects_one_full_match() {
 }
 
 #[test]
+fn verify_accepts_the_unchanged_identity() {
+    let fixture = Fixture::new();
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
+    fixture.session("1", "0", "active");
+    let Detection::One(device) = fixture.detector().detect_with_session("1").unwrap() else {
+        panic!("expected one device");
+    };
+    fixture.detector().verify(&device).unwrap();
+}
+
+#[test]
+fn verify_rejects_a_changed_serial() {
+    let fixture = Fixture::new();
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
+    fixture.session("1", "0", "active");
+    let Detection::One(device) = fixture.detector().detect_with_session("1").unwrap() else {
+        panic!("expected one device");
+    };
+    fs::write(fixture.root.join("sys/devices/usb1/1-1/serial"), "OTHER").unwrap();
+    assert!(fixture.detector().verify(&device).is_err());
+}
+
+#[test]
 fn ignores_the_same_usb_ids_with_another_serial() {
     let fixture = Fixture::new();
     fixture.add_device("ttyACM0", "OTHER", "UsbMonitor");

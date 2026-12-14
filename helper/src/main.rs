@@ -300,8 +300,10 @@ fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String>
         }
     }
 
-    let link = SerialLink::open_verified(&selected.tty, selected.rdev)
-        .map_err(|error| error.to_string())?;
+    let link = SerialLink::open_checked(&selected.tty, selected.rdev, || {
+        Detector::new().verify(&selected)
+    })
+    .map_err(|error| error.to_string())?;
     let hello = send_control_frame(link, &preview.image, rotation, brightness)
         .map_err(|error| error.to_string())?;
     println!(
