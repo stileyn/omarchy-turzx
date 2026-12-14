@@ -10,10 +10,12 @@ The Omarchy widget, serial transport and physical testing remain future work.
 
 ## Theme Catalogue
 
-The helper ships a closed catalogue of three portrait themes:
+The helper ships a closed catalogue with a built-in Omarchy theme and three
+portrait themes from the controller:
 
 | ID | Original directory | Author | Layout |
 | --- | --- | --- | --- |
+| `omarchy` | built in | Omarchy TURZX | Four metric rows in portrait, 2×2 grid in landscape |
 | `demo` | `demo-320x480` | USB-monitor-controller contributors | CPU, GPU, memory, disk and time blocks |
 | `classic-blue` | `3.5inchTheme2` | `@mathoudebine` | Icon-heavy rows with JetBrains Mono text |
 | `simple-blue` | `SimpleBlue` | `@takattila` | Large numbers with Generale Mono text |
@@ -55,6 +57,26 @@ The same frame is converted to little-endian RGB565 for the Rev A stream. A
 separate simulator decoder rebuilds the frame from those bytes and compares
 every pixel with the preview after the same RGB565 quantization. The decoder
 does not use the encoder to calculate expected pixels, and no device is opened.
+
+## Omarchy Theme
+
+The built-in `omarchy` theme is generated from three palette roles: background,
+text and accent. Portrait layouts show CPU, GPU, memory and disk in four rows;
+landscape layouts show the same values in a 2×2 grid. Rotations 0° and 180° use
+the portrait layout, rotations 90° and 270° use the landscape layout. No
+element is clipped at any angle.
+
+Portrait catalogue themes accept only 0° and 180°; 90° and 270° are rejected
+instead of being cropped. The built-in theme accepts all four angles. Its
+catalogue entry is valid only when the pinned font passes the FontIndex
+checksum check.
+
+The original palette is fixed. The manual palette accepts `#RRGGBB` values and
+is rejected for an invalid colour or text/background contrast below 4.5:1 after
+RGB565 quantization. The system palette follows the Omarchy `background`,
+`foreground` and `accent` roles; if its text pair misses the threshold, text
+falls back to the more readable of white and black. The generated theme has no
+raster background, and palette changes never rewrite packaged resources.
 
 ## Hardware
 

@@ -9,12 +9,14 @@ use freetype::Library;
 
 use crate::catalog::Catalog;
 use crate::error::Error;
+use crate::fonts::FontIndex;
 use crate::image::{Rect, Rgb, RgbImage};
 use crate::layout::{
     GraphStyle, MetricReading, Metrics, Preview, RenderItem, RenderTheme, TextStyle,
 };
-use crate::limits::{SCREEN_HEIGHT, SCREEN_WIDTH};
-use crate::resources::{canonical_dir, resolve_dir};
+use crate::limits::{MAX_CATALOG_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH};
+use crate::omarchy::{self, Palette, Rotation, THEME_ID as OMARCHY_ID};
+use crate::resources::{canonical_dir, resolve_dir, resolve_file};
 use crate::text;
 use crate::theme::load_render_theme;
 
@@ -51,6 +53,24 @@ pub fn render_preview(
     theme_id: &str,
     metrics: &Metrics,
 ) -> Result<Preview, Error> {
+    render_preview_with_rotation(resources, theme_id, metrics, Rotation::Deg0)
+}
+
+/// Renders one catalogue theme with an explicit rotation.
+///
+/// Portrait catalogue themes support 0° and 180°. Only the built-in Omarchy
+/// theme supports landscape rotations.
+///
+/// # Errors
+///
+/// Returns an error for an unknown or invalid theme, an unsupported rotation,
+/// or a resource or text-rendering failure.
+pub fn render_preview_with_rotation(
+    resources: &Path,
+    theme_id: &str,
+    metrics: &Metrics,
+    rotation: Rotation,
+) -> Result<Preview, Error> {
     let resources = canonical_dir(resources, "resources")?;
     let catalog = Catalog::load(&resources)?;
     let entry = catalog
@@ -61,13 +81,52 @@ pub fn render_preview(
     if let Err(error) = entry.summary() {
         return Err(error.clone());
     }
+    if entry.is_built_in() {
+        return render_omarchy(&resources, rotation, omarchy::original_palette(), metrics);
+    }
+    if rotation.is_landscape() {
+        return Err(Error::new(format!(
+            "theme {theme_id} does not support 90 or 270 degree rotation"
+        )));
+    }
     let themes = canonical_dir(&resources.join("themes"), "themes")?;
     let theme_dir = resolve_dir(&themes, Path::new(entry.directory()))?;
     let fonts_root = canonical_dir(&resources.join("fonts"), "fonts")?;
     let theme = load_render_theme(&theme_dir, &fonts_root)?;
-    let (image, text_boxes) = render_theme(&theme, metrics)?;
+    let (mut image, mut text_boxes) = render_theme(&theme, metrics)?;
+    if rotation.turns_around() {
+        image = image.rotate(180)?;
+        text_boxes = text_boxes
+            .into_iter()
+            .map(|rect| omarchy::rotate_rect_180(rect, image.width(), image.height()))
+            .collect();
+    }
     Ok(Preview {
         theme: theme_id.to_owned(),
+        image,
+        text_boxes,
+    })
+}
+
+/// Renders the built-in Omarchy theme with an explicit rotation and palette.
+///
+/// # Errors
+///
+/// Returns an error when the packaged font cannot be loaded or rendering fails.
+pub fn render_omarchy(
+    resources: &Path,
+    rotation: Rotation,
+    palette: Palette,
+    metrics: &Metrics,
+) -> Result<Preview, Error> {
+    let resources = canonical_dir(resources, "resources")?;
+    let fonts_root = canonical_dir(&resources.join("fonts"), "fonts")?;
+    let fonts_path = resolve_file(&resources, Path::new("fonts.yaml"), MAX_CATALOG_BYTES)?;
+    let fonts = FontIndex::load(&fonts_path.0, &fonts_root)?;
+    let font = fonts.get("RobotoMono-Regular.ttf")?.path.clone();
+    let (image, text_boxes) = omarchy::render(metrics, rotation, palette, &font)?;
+    Ok(Preview {
+        theme: OMARCHY_ID.to_owned(),
         image,
         text_boxes,
     })
@@ -83,6 +142,9 @@ pub fn verify_references(resources: &Path, references: &Path) -> Result<Vec<Comp
     let catalog = Catalog::load(&resources)?;
     let mut comparisons = Vec::new();
     for entry in catalog.entries() {
+        if entry.is_built_in() {
+            continue;
+        }
         if let Err(error) = entry.summary() {
             return Err(error.clone());
         }

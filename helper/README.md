@@ -80,6 +80,42 @@ These are approved frames, not replacements for the independent reference
 PNGs. The original references remain the migration inputs and are never
 rewritten from the renderer output.
 
+The architect visually approved the four current Omarchy frames at revision
+`8d8ff77c3b411c93403a4398464ea00dc75daa0b`. Their decoded RGB hashes are
+pinned in the same regression test:
+
+| Rotation | SHA-256 |
+| --- | --- |
+| 0° | `cf3aa0b72f2de2d045fbe3e0c6e720cb22943c3f5e0d91809d81d8a7e154b495` |
+| 90° | `820e61ed0ca2d0d1e8f8a6bed8c4fce3ab9fc81c617ee1ba4a45b605eea0348b` |
+| 180° | `9dc6641c6a15463cc7a274f858a5ef815df7fdb53ec33fed68c9ef0fb65dcdaa` |
+| 270° | `a59df2847c7ab8e0dd3703ad1f9b957bdadfef492dddfcae7e5bb485dd5cacee` |
+
+## Omarchy Theme
+
+`omarchy` is a built-in catalogue entry, not a theme directory. It uses the
+same frozen metrics as the preview and draws four rows in portrait 320 × 480 or
+a 2×2 grid in landscape 480 × 320. Rotations 0° and 180° use portrait;
+90° and 270° use landscape. Portrait catalogue themes accept only 0° and 180°;
+90° and 270° are rejected instead of being cropped. The layout is generated
+from the palette, so no raster background is read or overwritten.
+
+The built-in font is resolved through the pinned `FontIndex`; a missing,
+modified or substituted `RobotoMono-Regular.ttf` fails both the catalogue entry
+and the preview with its checksum reason.
+
+Palette modes:
+
+- **original** — fixed background, text and accent colours;
+- **manual** — strict `#RRGGBB` values; invalid input or text/background contrast
+  below 4.5:1 after RGB565 quantization is an error;
+- **system** — background, foreground and accent from Omarchy; a failing text
+  pair falls back to the more readable of white and black.
+
+Contrast is calculated from quantized RGB565 values with the sRGB relative
+luminance formula. The frame is generated in memory and can be rotated through
+0, 90, 180 and 270 degrees for tests and previews.
+
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
 A separate decoder reconstructs RGB pixels from those bytes without calling the
@@ -194,6 +230,23 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 `preview` writes one deterministic PNG for the selected theme. `verify` renders
 all three reference themes, compares decoded pixels with the fixed files, prints
 the differing pixel count and exits nonzero on a mismatch.
+
+The Omarchy theme commands are:
+
+```sh
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  omarchy --resources helper/resources --rotation 90 \
+  --palette original --output /tmp/omarchy-90.png
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  omarchy --resources helper/resources --rotation 0 \
+  --palette manual --background '#000000' --text '#FFFFFF' \
+  --accent '#FF0000' --output /tmp/omarchy-manual.png
+```
+
+`--rotation` accepts 0, 90, 180 and 270. `--palette` accepts `original`,
+`manual` or `system`; manual and system require `--background`, `--text` and
+`--accent` in `#RRGGBB` form. Manual palettes below the RGB565 contrast
+threshold fail; system palettes fall back to white or black text.
 
 ## Verification
 

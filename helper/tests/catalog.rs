@@ -156,22 +156,48 @@ fn catalog_error(directory: &TestDirectory) -> Error {
 }
 
 #[test]
-fn accepts_the_three_bundled_themes() -> Result<(), Box<dyn std::error::Error>> {
+fn accepts_the_built_in_and_three_bundled_themes() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = bundled_catalog()?;
-    assert_eq!(catalog.entries().len(), 3);
+    assert_eq!(catalog.entries().len(), 4);
     assert!(catalog.all_valid());
     let ids: Vec<&str> = catalog.entries().iter().map(CatalogEntry::id).collect();
-    assert_eq!(ids, vec!["demo", "classic-blue", "simple-blue"]);
+    assert_eq!(ids, vec!["omarchy", "demo", "classic-blue", "simple-blue"]);
     for entry in catalog.entries() {
         let summary = entry
             .summary()
             .cloned()
             .map_err(std::string::ToString::to_string)?;
         assert_eq!(summary.display_size, "3.5");
-        assert_eq!(summary.orientation, "portrait");
         assert!(summary.views > 0);
         assert!(summary.texts > 0);
-        assert!(summary.images > 0);
+        if entry.is_built_in() {
+            assert_eq!(summary.images, 0);
+        } else {
+            assert_eq!(summary.orientation, "portrait");
+            assert!(summary.images > 0);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn rejects_a_built_in_theme_with_a_different_valid_font() -> Result<(), Box<dyn std::error::Error>>
+{
+    let directory = copy_resources()?;
+    fs::copy(
+        resources(&directory).join("fonts/jetbrains-mono/JetBrainsMono-Bold.ttf"),
+        resources(&directory).join("fonts/RobotoMono-Regular.ttf"),
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    let entry = catalog
+        .entries()
+        .iter()
+        .find(|entry| entry.id() == "omarchy")
+        .ok_or("built-in entry is missing")?;
+    assert!(entry.is_built_in());
+    match entry.summary() {
+        Ok(_) => panic!("built-in theme accepted a substituted font"),
+        Err(error) => assert!(error.reason().contains("checksum mismatch")),
     }
     Ok(())
 }

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::error::Error;
 use crate::fonts::FontIndex;
 use crate::limits::{MAX_CATALOG_BYTES, MAX_ID_BYTES, MAX_THEMES, MAX_TITLE_BYTES};
+use crate::omarchy::{THEME_ID as OMARCHY_ID, THEME_TITLE as OMARCHY_TITLE, built_in_summary};
 use crate::resources::{canonical_dir, read_yaml, resolve_dir, resolve_file, safe_relative};
 use crate::theme::{ThemeSummary, validate_theme};
 
@@ -38,15 +39,26 @@ impl Catalog {
         if manifest.version != 1 {
             return Err(Error::new("catalog.yaml: only version 1 is supported"));
         }
-        if manifest.themes.is_empty() || manifest.themes.len() > MAX_THEMES {
+        if manifest.themes.is_empty() || manifest.themes.len() + 1 > MAX_THEMES {
             return Err(Error::new(format!(
-                "catalog.yaml: themes must contain 1 to {MAX_THEMES} entries"
+                "catalog.yaml: themes must contain 1 to {} entries excluding the built-in theme",
+                MAX_THEMES - 1
             )));
         }
 
         let mut ids = BTreeSet::new();
+        ids.insert(OMARCHY_ID.to_owned());
         let mut directories = BTreeSet::new();
-        let mut entries = Vec::with_capacity(manifest.themes.len());
+        let mut entries = Vec::with_capacity(manifest.themes.len() + 1);
+        entries.push(CatalogEntry {
+            id: OMARCHY_ID.to_owned(),
+            title: OMARCHY_TITLE.to_owned(),
+            directory: String::new(),
+            built_in: true,
+            summary: fonts
+                .get("RobotoMono-Regular.ttf")
+                .map(|_| built_in_summary()),
+        });
 
         for item in manifest.themes {
             validate_id(&item.id)?;
@@ -76,6 +88,7 @@ impl Catalog {
                 id: item.id,
                 title: item.title,
                 directory: item.directory,
+                built_in: false,
                 summary,
             });
         }
@@ -102,6 +115,7 @@ pub struct CatalogEntry {
     id: String,
     title: String,
     directory: String,
+    built_in: bool,
     summary: Result<ThemeSummary, Error>,
 }
 
@@ -137,6 +151,12 @@ impl CatalogEntry {
     #[must_use]
     pub const fn is_valid(&self) -> bool {
         self.summary.is_ok()
+    }
+
+    /// Returns true for the generated Omarchy theme.
+    #[must_use]
+    pub const fn is_built_in(&self) -> bool {
+        self.built_in
     }
 }
 

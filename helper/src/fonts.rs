@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -30,6 +30,7 @@ struct FontDefinition {
 
 #[derive(Debug)]
 pub struct FontFile {
+    pub path: PathBuf,
     pub size: u64,
 }
 
@@ -116,5 +117,5 @@ fn load_font(
             definition.path
         )));
     }
-    Ok(FontFile { size })
+    Ok(FontFile { path, size })
 }

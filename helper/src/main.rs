@@ -4,7 +4,13 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use omarchy_turzx::{Catalog, Comparison, Metrics, render_preview, verify_references};
+use omarchy_turzx::omarchy::{
+    Rotation, manual_palette, original_palette, parse_hex, system_palette,
+};
+use omarchy_turzx::{
+    Catalog, Comparison, Metrics, preview::render_omarchy, render_preview_with_rotation,
+    verify_references,
+};
 
 fn main() -> ExitCode {
     match run() {
@@ -24,6 +30,7 @@ fn run() -> Result<ExitCode, String> {
     match command.as_str() {
         "catalog" => run_catalog(arguments),
         "preview" => run_preview(arguments),
+        "omarchy" => run_omarchy(arguments),
         "verify" => run_verify(arguments),
         _ => Err(usage()),
     }
@@ -80,12 +87,18 @@ fn run_preview(arguments: impl Iterator<Item = String>) -> Result<ExitCode, Stri
     let mut resources = None;
     let mut theme = None;
     let mut output = None;
+    let mut rotation = 0_i32;
     let mut arguments = arguments;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--resources" => resources = Some(next_value(&mut arguments, "--resources")?),
             "--theme" => theme = Some(next_value(&mut arguments, "--theme")?),
             "--output" => output = Some(next_value(&mut arguments, "--output")?),
+            "--rotation" => {
+                rotation = next_value(&mut arguments, "--rotation")?
+                    .parse()
+                    .map_err(|_| "rotation must be an integer".to_owned())?;
+            }
             _ => return Err(format!("unknown option: {argument}")),
         }
     }
@@ -93,8 +106,9 @@ fn run_preview(arguments: impl Iterator<Item = String>) -> Result<ExitCode, Stri
     let theme = theme.ok_or_else(|| "--theme is required".to_owned())?;
     let output = PathBuf::from(output.ok_or_else(|| "--output is required".to_owned())?);
     ensure_output_outside_resources(&resources, &output)?;
-    let preview =
-        render_preview(&resources, &theme, &Metrics::demo()).map_err(|error| error.to_string())?;
+    let rotation = Rotation::parse(rotation).map_err(|error| error.to_string())?;
+    let preview = render_preview_with_rotation(&resources, &theme, &Metrics::demo(), rotation)
+        .map_err(|error| error.to_string())?;
     preview
         .image
         .save_png(&output)
@@ -107,6 +121,75 @@ fn run_preview(arguments: impl Iterator<Item = String>) -> Result<ExitCode, Stri
         output.display()
     );
     Ok(ExitCode::SUCCESS)
+}
+
+fn run_omarchy(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let mut resources = None;
+    let mut output = None;
+    let mut rotation = 0_i32;
+    let mut palette_mode = "original".to_owned();
+    let mut background = None;
+    let mut text = None;
+    let mut accent = None;
+    let mut arguments = arguments;
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--resources" => resources = Some(next_value(&mut arguments, "--resources")?),
+            "--output" => output = Some(next_value(&mut arguments, "--output")?),
+            "--rotation" => {
+                rotation = next_value(&mut arguments, "--rotation")?
+                    .parse()
+                    .map_err(|_| "rotation must be an integer".to_owned())?;
+            }
+            "--palette" => palette_mode = next_value(&mut arguments, "--palette")?,
+            "--background" => background = Some(next_value(&mut arguments, "--background")?),
+            "--text" => text = Some(next_value(&mut arguments, "--text")?),
+            "--accent" => accent = Some(next_value(&mut arguments, "--accent")?),
+            _ => return Err(format!("unknown option: {argument}")),
+        }
+    }
+    let resources = PathBuf::from(resources.ok_or_else(|| "--resources is required".to_owned())?);
+    let output = PathBuf::from(output.ok_or_else(|| "--output is required".to_owned())?);
+    ensure_output_outside_resources(&resources, &output)?;
+    let rotation = Rotation::parse(rotation).map_err(|error| error.to_string())?;
+    let palette = match palette_mode.as_str() {
+        "original" => original_palette(),
+        "manual" => manual_palette(
+            &required_colour(background.as_deref(), "--background")?,
+            &required_colour(text.as_deref(), "--text")?,
+            &required_colour(accent.as_deref(), "--accent")?,
+        )
+        .map_err(|error| error.to_string())?,
+        "system" => system_palette(
+            parse_hex(&required_colour(background.as_deref(), "--background")?)
+                .map_err(|error| error.to_string())?,
+            parse_hex(&required_colour(text.as_deref(), "--text")?)
+                .map_err(|error| error.to_string())?,
+            parse_hex(&required_colour(accent.as_deref(), "--accent")?)
+                .map_err(|error| error.to_string())?,
+        ),
+        _ => return Err("--palette must be original, manual or system".to_owned()),
+    };
+    let preview = render_omarchy(&resources, rotation, palette, &Metrics::demo())
+        .map_err(|error| error.to_string())?;
+    preview
+        .image
+        .save_png(&output)
+        .map_err(|error| error.to_string())?;
+    println!(
+        "rendered omarchy {} degrees ({}x{}) to {}",
+        rotation.degrees(),
+        preview.image.width(),
+        preview.image.height(),
+        output.display()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn required_colour(value: Option<&str>, option: &str) -> Result<String, String> {
+    value
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{option} is required for this palette"))
 }
 
 fn run_verify(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String> {
@@ -198,7 +281,7 @@ fn next_value(
 }
 
 fn usage() -> String {
-    "usage: omarchy-turzx <catalog|preview|verify> [options]".to_owned()
+    "usage: omarchy-turzx <catalog|preview|omarchy|verify> [options]".to_owned()
 }
 
 #[cfg(test)]
