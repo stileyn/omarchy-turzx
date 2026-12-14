@@ -90,6 +90,14 @@ fn every_omarchy_rotation_survives_rgb565() -> Result<(), Box<dyn std::error::Er
 }
 
 #[test]
+fn flipped_rotations_use_one_base_layout() {
+    assert_eq!(Rotation::Deg0.base(), Rotation::Deg0);
+    assert_eq!(Rotation::Deg90.base(), Rotation::Deg90);
+    assert_eq!(Rotation::Deg180.base(), Rotation::Deg0);
+    assert_eq!(Rotation::Deg270.base(), Rotation::Deg90);
+}
+
+#[test]
 fn original_palette_meets_the_contrast_threshold() {
     let palette = original_palette();
     assert!(contrast_ratio(palette.background, palette.text) >= CONTRAST_THRESHOLD);

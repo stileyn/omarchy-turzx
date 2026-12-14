@@ -5,13 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use omarchy_turzx::device::{Detection, Detector};
+use omarchy_turzx::image::RgbImage;
 use omarchy_turzx::omarchy::{
     Rotation, manual_palette, original_palette, parse_hex, system_palette,
 };
-use omarchy_turzx::transport::{Hello, RevA, SerialLink};
+use omarchy_turzx::transport::{Hello, RevA, SerialLink, validate_brightness};
 use omarchy_turzx::{
-    Catalog, Comparison, Metrics, preview::render_omarchy, render_preview_with_rotation,
-    verify_references,
+    Catalog, Comparison, Error, Metrics, Preview, preview::render_omarchy,
+    render_preview_with_rotation, verify_references,
 };
 
 fn main() -> ExitCode {
@@ -226,8 +227,8 @@ fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String>
     }
     let resources = PathBuf::from(resources.ok_or_else(|| "--resources is required".to_owned())?);
     let rotation = Rotation::parse(rotation).map_err(|error| error.to_string())?;
-    let preview = render_preview_with_rotation(&resources, "omarchy", &Metrics::demo(), rotation)
-        .map_err(|error| error.to_string())?;
+    validate_brightness(brightness).map_err(|error| error.to_string())?;
+    let preview = render_push_preview(&resources, rotation).map_err(|error| error.to_string())?;
 
     let selected = if let Some(requested) = device {
         match Detector::new()
@@ -299,17 +300,9 @@ fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String>
         }
     }
 
-    let link = SerialLink::open(&selected.tty).map_err(|error| error.to_string())?;
-    link.verify_rdev(selected.rdev)
+    let link = SerialLink::open_verified(&selected.tty, selected.rdev)
         .map_err(|error| error.to_string())?;
-    let mut rev = RevA::new(link, preview.image.width(), preview.image.height());
-    let hello = rev.hello(true).map_err(|error| error.to_string())?;
-    rev.screen_on().map_err(|error| error.to_string())?;
-    rev.orientation(rotation_to_orientation(rotation))
-        .map_err(|error| error.to_string())?;
-    rev.brightness(brightness)
-        .map_err(|error| error.to_string())?;
-    rev.frame(&preview.image)
+    let hello = send_control_frame(link, &preview.image, rotation, brightness)
         .map_err(|error| error.to_string())?;
     println!(
         "sent control frame to {} ({}) with {} degrees and {}% brightness",
@@ -322,6 +315,26 @@ fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String>
         brightness
     );
     Ok(ExitCode::SUCCESS)
+}
+
+fn render_push_preview(resources: &Path, rotation: Rotation) -> Result<Preview, Error> {
+    render_preview_with_rotation(resources, "omarchy", &Metrics::demo(), rotation.base())
+}
+
+fn send_control_frame(
+    link: SerialLink,
+    image: &RgbImage,
+    rotation: Rotation,
+    brightness: u8,
+) -> Result<Hello, Error> {
+    validate_brightness(brightness)?;
+    let mut rev = RevA::new(link, image.width(), image.height());
+    let hello = rev.hello(true)?;
+    rev.screen_on()?;
+    rev.orientation(rotation_to_orientation(rotation))?;
+    rev.brightness(brightness)?;
+    rev.frame(image)?;
+    Ok(hello)
 }
 
 const fn rotation_to_orientation(rotation: Rotation) -> u8 {
@@ -437,6 +450,44 @@ mod tests {
         assert_eq!(rotation_to_orientation(Rotation::Deg90), 2);
         assert_eq!(rotation_to_orientation(Rotation::Deg180), 1);
         assert_eq!(rotation_to_orientation(Rotation::Deg270), 3);
+    }
+
+    #[test]
+    fn flipped_rotations_render_the_same_base_layout() -> Result<(), Box<dyn std::error::Error>> {
+        let resources = Path::new("resources");
+        let portrait = render_push_preview(resources, Rotation::Deg0)?;
+        let upside_down = render_push_preview(resources, Rotation::Deg180)?;
+        assert_eq!(upside_down.image, portrait.image);
+        let landscape = render_push_preview(resources, Rotation::Deg90)?;
+        let reversed = render_push_preview(resources, Rotation::Deg270)?;
+        assert_eq!(reversed.image, landscape.image);
+        assert_ne!(landscape.image, portrait.image);
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_brightness_is_rejected_before_any_device_write()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::fs::File;
+        use std::io::Read as _;
+        use std::os::fd::AsFd as _;
+
+        use nix::fcntl::{FcntlArg, OFlag, fcntl};
+        use omarchy_turzx::image::{Rgb, RgbImage};
+
+        let pty = nix::pty::openpty(None, None)?;
+        let mut master = File::from(pty.master);
+        fcntl(&master, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))?;
+        let _slave_keep = pty.slave.as_fd().try_clone_to_owned()?;
+        let link = SerialLink::from_file(File::from(pty.slave))?;
+        let image = RgbImage::new(320, 480, Rgb::WHITE)?;
+        assert!(send_control_frame(link, &image, Rotation::Deg0, 101).is_err());
+        let mut byte = [0_u8; 1];
+        let Err(error) = master.read(&mut byte) else {
+            return Err("invalid brightness unexpectedly wrote bytes".into());
+        };
+        assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+        Ok(())
     }
 
     #[test]

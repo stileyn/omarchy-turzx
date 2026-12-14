@@ -32,11 +32,14 @@ opened.
 
 ## Ownership and Access
 
-The helper uses an exclusive `flock` on the opened tty and closes it on every
-error. A second helper instance does not send commands while the first owns the
-port. After opening, `fstat` must match the tty device number read from sysfs;
-a replacement between discovery and open is rejected. A third-party process that
-already holds a descriptor is reported as busy if it prevents the open.
+The helper uses an exclusive `flock` on the opened tty and sets the kernel
+`TIOCEXCL` flag, so another open of the same tty fails with `EBUSY`. It closes
+the port on every error. A second helper instance does not send commands while
+the first owns the port. After opening and before applying any terminal
+settings, `fstat` must match the tty device number read from sysfs; a
+replacement between discovery and open is rejected without reconfiguring the
+wrong device. A third-party process that already holds a descriptor is reported
+as busy if it prevents the open.
 
 The repository ships a narrow udev rule for the target only:
 
@@ -66,7 +69,15 @@ privileges.
 The serial parameters are 115200 baud, 8 data bits, no parity, 1 stop bit and
 hardware RTS/CTS flow control.
 
-HELLO sends six bytes `0x45` and reads six bytes with a one-second timeout:
+The helper applies 115200 8N1 and RTS/CTS explicitly, including clearing a
+previous parity, stop-bit or word-size setting. HELLO first discards stale input,
+then sends six bytes `0x45` and reads six bytes. The first response byte must
+arrive within one second. Once a response has started, it may complete within
+the six-second operation deadline as long as every next byte arrives within one
+second. Input that arrived before the request is discarded, so an earlier or
+stale response cannot be mistaken for the answer to this HELLO. If the first
+byte has not arrived after one second, the helper records the documented Turing
+silence mode.
 
 | Response | Meaning |
 | --- | --- |
@@ -77,13 +88,16 @@ HELLO sends six bytes `0x45` and reads six bytes with a one-second timeout:
 
 The six-byte command layout carries the rectangle and command. Orientation uses
 a 16-byte command; 0°/90°/180°/270° map to portrait/landscape/reverse-portrait/
-reverse-landscape. Brightness is inverted (`0` brightest, `255` darkest) and
-uses the same truncation as the reference encoder. Frames are RGB565
+reverse-landscape. The frame is rendered only in the base layout (portrait for
+0°/180°, landscape for 90°/270°); the orientation command performs the flip, so
+a flipped frame is never rotated twice. Brightness is validated before the port
+is opened or any byte is written, then inverted (`0` brightest, `255` darkest)
+with the same truncation as the reference encoder. Frames are RGB565
 little-endian, sent after a rectangle header in chunks of `panel_width * 8`
 bytes. The header and payload are written separately, and short writes are
-completed or fail explicitly. Read operations use a one-second deadline and a
-full frame a six-second write deadline. The frame waits for `tcdrain` so the
-output queue has reached the device before it is reported successful.
+completed or fail explicitly. A frame has a six-second operation deadline and
+aborts after one second without write progress; the deadline also bounds the
+output drain. Read operations require the first byte within one second.
 
 ## Control Image and Limits
 
@@ -93,8 +107,10 @@ by the preview. The `push` command detects and rechecks the target immediately
 before opening it; `--dry-run` renders and reports the selected port without
 opening it. No sensor polling, profile, QML or package installation is included.
 
-The simulator and pseudo-terminal tests cover selection, HELLO variants,
-unknown responses, busy ownership, short writes, timeouts, RGB565 bytes and
-rectangle bounds. A physical write requires the udev ACL or equivalent
-permission for the active user. Without that access the helper reports the
-permission failure and leaves the device untouched.
+The simulator and pseudo-terminal tests cover selection, delayed and stale
+HELLO responses, unknown responses, kernel exclusivity, a wrong descriptor
+before configuration, explicit 8N1, invalid brightness before writes, the
+six-second frame deadline, one-second progress, bounded draining, RGB565 bytes,
+single-application rotation and rectangle bounds. A physical write requires
+the udev ACL or equivalent permission for the active user. Without that access
+the helper reports the permission failure and leaves the device untouched.

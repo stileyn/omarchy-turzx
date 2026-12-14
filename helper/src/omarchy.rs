@@ -62,6 +62,15 @@ impl Rotation {
     }
 
     #[must_use]
+    pub const fn base(self) -> Self {
+        if self.is_landscape() {
+            Self::Deg90
+        } else {
+            Self::Deg0
+        }
+    }
+
+    #[must_use]
     pub const fn dimensions(self) -> (u32, u32) {
         if self.is_landscape() {
             (480, 320)
