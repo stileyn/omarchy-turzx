@@ -2,12 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use omarchy_turzx::Metrics;
 use omarchy_turzx::omarchy::{
     CONTRAST_THRESHOLD, Rotation, contrast_ratio, manual_palette, original_palette, parse_hex,
     system_palette,
 };
 use omarchy_turzx::preview::render_omarchy;
+use omarchy_turzx::{Metrics, verify_rgb565};
 
 fn resources() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("resources")
@@ -32,6 +32,21 @@ fn rotations_have_expected_dimensions_and_stay_inside_the_frame()
             assert!(text_box.right() <= i32::try_from(width)?, "{rotation:?}");
             assert!(text_box.bottom() <= i32::try_from(height)?, "{rotation:?}");
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn every_omarchy_rotation_survives_rgb565() -> Result<(), Box<dyn std::error::Error>> {
+    for rotation in [
+        Rotation::Deg0,
+        Rotation::Deg90,
+        Rotation::Deg180,
+        Rotation::Deg270,
+    ] {
+        let preview = render_omarchy(&resources(), rotation, original_palette(), &Metrics::demo())?;
+        let comparison = verify_rgb565(&preview.image)?;
+        assert!(comparison.is_match(), "{rotation:?}: {comparison:?}");
     }
     Ok(())
 }
@@ -67,6 +82,18 @@ fn system_palette_falls_back_to_the_readable_text_colour() {
         omarchy_turzx::image::Rgb::new(0, 120, 255),
     );
     assert_eq!(dark.text, omarchy_turzx::image::Rgb::WHITE);
+    let valid_light = system_palette(
+        omarchy_turzx::image::Rgb::WHITE,
+        omarchy_turzx::image::Rgb::BLACK,
+        omarchy_turzx::image::Rgb::new(0, 120, 255),
+    );
+    assert_eq!(valid_light.text, omarchy_turzx::image::Rgb::BLACK);
+    let valid_dark = system_palette(
+        omarchy_turzx::image::Rgb::BLACK,
+        omarchy_turzx::image::Rgb::WHITE,
+        omarchy_turzx::image::Rgb::new(0, 120, 255),
+    );
+    assert_eq!(valid_dark.text, omarchy_turzx::image::Rgb::WHITE);
 }
 
 #[test]
