@@ -58,11 +58,12 @@ packaging/udev/70-omarchy-turzx.rules
 
 The USB rule matches the device itself by `ATTR` vendor, product and serial
 and sets `ID_MM_DEVICE_IGNORE` only on that device. The tty rule uses the
-tty's own udev identity properties `ID_SERIAL_SHORT`, `ID_USB_INTERFACE_NUM`,
-`ID_USB_DRIVER` and `ID_MODEL`, so its conditions are not assembled from
-different parents. It adds `TAG+="uaccess"` instead of world-writable
-permissions, so the active local user receives the ACL. Do not change group
-membership or permissions of other serial ports.
+tty's own udev identity properties `ID_VENDOR_ID`, `ID_MODEL_ID`,
+`ID_SERIAL_SHORT`, `ID_USB_INTERFACE_NUM`, `ID_USB_DRIVER` and `ID_MODEL`, so
+its VID/PID and other conditions are not assembled from different parents. It
+adds `TAG+="uaccess"` instead of world-writable permissions, so the active
+local user receives the ACL. Do not change group membership or permissions of
+other serial ports.
 
 Administrator installation and rollback are separate actions:
 

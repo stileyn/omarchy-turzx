@@ -1,9 +1,10 @@
 # Rust Helper
 
 The helper is a Cargo package that becomes the single user process behind
-the Omarchy plugin. This milestone covers the local theme catalogue and
-deterministic PNG previews. It does not start a service, open `/dev/tty*`,
-collect real sensor data or use the network.
+the Omarchy plugin. It provides the local theme catalogue, deterministic PNG
+previews and a `push` command that sends one control frame to a detected TURZX.
+The catalogue and preview paths do not open a serial port. The helper does not
+start a service, collect real sensor data or use the network.
 
 ## Catalogue Contract
 
@@ -112,8 +113,9 @@ the port even if an old descriptor lingered. After opening and before applying
 terminal settings, all D1 sysfs fields are re-read and compared with the
 selected USB identity, then HELLO is sent. The udev rule matches the USB device
 itself for the ModemManager ignore flag and uses the tty's own
-`ID_SERIAL_SHORT`, `ID_USB_INTERFACE_NUM`, `ID_USB_DRIVER` and `ID_MODEL`
-properties for `uaccess`, so conditions are not taken from different parents.
+`ID_VENDOR_ID`, `ID_MODEL_ID`, `ID_SERIAL_SHORT`, `ID_USB_INTERFACE_NUM`,
+`ID_USB_DRIVER` and `ID_MODEL` properties for `uaccess`, so VID/PID and other
+conditions are not taken from different parents.
 Verify with `udevadm test -D packaging/udev /sys/class/tty/ttyACM0`; install and
 rollback trigger only that target path. HELLO
 discards stale input, waits up to one second for the first byte, and completes a
@@ -224,7 +226,7 @@ from that toolchain. Structural pixels must still match.
 crate is part of a larger Tauri workspace and targets a different native theme
 format; importing it would add unrelated dependencies. `lcdd` was reviewed at
 `87744aceab5db60b37095fb5773076a557efbec8`. Its protocol notes are useful for
-the later device milestone, but its HTTP server and runtime are outside this
+the device transport, but its HTTP server and runtime are outside this
 catalogue task.
 
 ## Commands
@@ -309,7 +311,7 @@ require a tty.
 
 ## Scope
 
-This milestone includes deterministic PNG rendering, the fixed preview input,
-reference comparison and in-memory RGB565 verification. It does not include a
-profile, a service protocol, the Omarchy widget, a serial transport or a
-physical display.
+The helper includes deterministic PNG rendering, the fixed preview input,
+reference comparison, in-memory RGB565 verification, single-target discovery
+and one Revision A control frame. It does not include a profile, a service
+protocol, the Omarchy widget, continuous sensor updates or physical acceptance.

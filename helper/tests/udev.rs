@@ -13,6 +13,8 @@ fn rule_is_narrow_and_uses_uaccess() -> Result<(), Box<dyn std::error::Error>> {
     assert!(rule.contains("ATTR{serial}") && rule.contains("USB35INCHIPSV2"));
     assert!(rule.contains("ID_MM_DEVICE_IGNORE"));
     assert!(rule.contains("SUBSYSTEM==\"tty\""));
+    assert!(rule.contains("ENV{ID_VENDOR_ID}") && rule.contains("1a86"));
+    assert!(rule.contains("ENV{ID_MODEL_ID}") && rule.contains("5722"));
     assert!(rule.contains("ENV{ID_SERIAL_SHORT}") && rule.contains("USB35INCHIPSV2"));
     assert!(rule.contains("ENV{ID_USB_INTERFACE_NUM}") && rule.contains("00"));
     assert!(rule.contains("ENV{ID_USB_DRIVER}") && rule.contains("cdc_acm"));
