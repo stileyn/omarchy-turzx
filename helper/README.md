@@ -107,8 +107,9 @@ and the preview with its checksum reason.
 For device access, discovery requires the exact sysfs identity and an active
 local session, `flock` prevents a second helper sender, and `fstat` rechecks the
 opened tty device number. HELLO silence is accepted only after exact D1
-validation; short, unknown and non-3.5 responses are errors. The udev rule uses
-`uaccess` and matches serial, interface and driver environment fields.
+validation; short, unknown and non-3.5 responses are errors. The frame waits
+for `tcdrain`. The udev rule uses `uaccess` and matches serial, interface and
+driver environment fields.
 
 Palette modes:
 

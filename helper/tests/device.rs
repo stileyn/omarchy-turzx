@@ -108,6 +108,30 @@ fn ignores_the_same_usb_ids_with_another_serial() {
 }
 
 #[test]
+fn ignores_a_wrong_product_interface_or_driver() {
+    for (file, value) in [
+        ("product", "Other"),
+        ("bInterfaceNumber", "01"),
+        ("uevent", "DEVTYPE=usb_interface\nDRIVER=usb\n"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
+        let path = if file == "product" {
+            fixture.root.join("sys/devices/usb1/1-1/product")
+        } else {
+            fixture.root.join("sys/devices/usb1/1-1/1-1:1.0").join(file)
+        };
+        fs::write(path, value).unwrap();
+        fixture.session("1", "0", "active");
+        assert_eq!(
+            fixture.detector().detect_with_session("1").unwrap(),
+            Detection::None,
+            "{file}"
+        );
+    }
+}
+
+#[test]
 fn reports_two_full_matches_as_ambiguous() {
     let fixture = Fixture::new();
     fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");

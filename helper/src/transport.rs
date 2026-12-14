@@ -51,6 +51,13 @@ pub trait Link {
     ///
     /// Returns an error when the link cannot flush.
     fn flush_input(&mut self) -> Result<(), Error>;
+
+    /// Waits until the output queue has been transmitted.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when draining fails.
+    fn drain(&mut self) -> Result<(), Error>;
 }
 
 impl<T: Link + ?Sized> Link for &mut T {
@@ -64,6 +71,10 @@ impl<T: Link + ?Sized> Link for &mut T {
 
     fn flush_input(&mut self) -> Result<(), Error> {
         (**self).flush_input()
+    }
+
+    fn drain(&mut self) -> Result<(), Error> {
+        (**self).drain()
     }
 }
 
@@ -205,6 +216,11 @@ impl Link for SerialLink {
     fn flush_input(&mut self) -> Result<(), Error> {
         nix::sys::termios::tcflush(self.locked.as_fd(), nix::sys::termios::FlushArg::TCIFLUSH)
             .map_err(|error| Error::new(format!("cannot flush serial input: {error}")))
+    }
+
+    fn drain(&mut self) -> Result<(), Error> {
+        nix::sys::termios::tcdrain(self.locked.as_fd())
+            .map_err(|error| Error::new(format!("cannot drain serial output: {error}")))
     }
 }
 
@@ -371,6 +387,7 @@ impl<L: Link> RevA<L> {
             u16::try_from(self.width - 1).map_err(|_| Error::new("panel width is too large"))?;
         let y1 =
             u16::try_from(self.height - 1).map_err(|_| Error::new("panel height is too large"))?;
+        let deadline = Instant::now() + WRITE_TIMEOUT;
         self.command(COMMAND_BITMAP, 0, 0, x1, y1)?;
         let payload = crate::preview::encode_rgb565(image);
         let chunk_size = usize::try_from(self.width)
@@ -381,7 +398,14 @@ impl<L: Link> RevA<L> {
             return Err(Error::new("panel width is invalid"));
         }
         for chunk in payload.chunks(chunk_size) {
+            if Instant::now() >= deadline {
+                return Err(Error::new("full frame write timed out"));
+            }
             self.link.write_all(chunk)?;
+        }
+        self.link.drain()?;
+        if Instant::now() >= deadline {
+            return Err(Error::new("full frame write timed out"));
         }
         Ok(())
     }
@@ -405,6 +429,7 @@ pub struct SimulatedLink {
     response: VecDeque<u8>,
     max_write: usize,
     timeout: bool,
+    drained: bool,
 }
 
 impl SimulatedLink {
@@ -415,6 +440,7 @@ impl SimulatedLink {
             response: response.into_iter().collect(),
             max_write,
             timeout: false,
+            drained: false,
         }
     }
 
@@ -425,6 +451,7 @@ impl SimulatedLink {
             response: VecDeque::new(),
             max_write: usize::MAX,
             timeout: true,
+            drained: false,
         }
     }
 }
@@ -460,6 +487,11 @@ impl Link for SimulatedLink {
     }
 
     fn flush_input(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn drain(&mut self) -> Result<(), Error> {
+        self.drained = true;
         Ok(())
     }
 }
@@ -561,6 +593,7 @@ mod tests {
             Some(&[0, 0, 4, 0xFD, 0xDF, COMMAND_BITMAP][..])
         );
         assert_eq!(link.written.len(), 6 + 320 * 480 * 2);
+        assert!(link.drained);
         Ok(())
     }
 }

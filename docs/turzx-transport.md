@@ -82,7 +82,8 @@ uses the same truncation as the reference encoder. Frames are RGB565
 little-endian, sent after a rectangle header in chunks of `panel_width * 8`
 bytes. The header and payload are written separately, and short writes are
 completed or fail explicitly. Read operations use a one-second deadline and a
-full frame a six-second write deadline.
+full frame a six-second write deadline. The frame waits for `tcdrain` so the
+output queue has reached the device before it is reported successful.
 
 ## Control Image and Limits
 
