@@ -22,6 +22,7 @@ pub struct Device {
     pub product: String,
     pub interface: String,
     pub driver: String,
+    pub rdev: u64,
 }
 
 /// Result of scanning the local sysfs tree.
@@ -152,6 +153,11 @@ impl Detector {
         let product = read_trim(&parent.join("product"))?;
         let interface = read_trim(&device.join("bInterfaceNumber"))?;
         let uevent = read_trim(&device.join("uevent"))?;
+        let dev = read_trim(&class_entry.join("dev"))?;
+        let (major, minor) = dev.split_once(':')?;
+        let major = major.parse::<u32>().ok()?;
+        let minor = minor.parse::<u32>().ok()?;
+        let rdev = nix::sys::stat::makedev(u64::from(major), u64::from(minor));
         if vendor != VENDOR_ID
             || product_id != PRODUCT_ID
             || serial != USB_SERIAL
@@ -173,6 +179,7 @@ impl Detector {
             product,
             interface,
             driver: DRIVER.to_owned(),
+            rdev,
         })
     }
 }

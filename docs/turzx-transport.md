@@ -34,8 +34,9 @@ opened.
 
 The helper uses an exclusive `flock` on the opened tty and closes it on every
 error. A second helper instance does not send commands while the first owns the
-port. A third-party process that already holds a descriptor is detected as a
-busy port.
+port. After opening, `fstat` must match the tty device number read from sysfs;
+a replacement between discovery and open is rejected. A third-party process that
+already holds a descriptor is reported as busy if it prevents the open.
 
 The repository ships a narrow udev rule for the target only:
 
@@ -71,14 +72,17 @@ HELLO sends six bytes `0x45` and reads six bytes with a one-second timeout:
 | --- | --- |
 | six `0x01` | UsbMonitor 3.5" |
 | six `0x02` or `0x03` | 5" or 7", rejected |
-| silence | documented original Turing 3.5" mode |
+| silence | documented original Turing 3.5" mode, only after exact D1 validation |
 | short or unknown | rejected; do not reset automatically |
 
 The six-byte command layout carries the rectangle and command. Orientation uses
-a 16-byte command. Brightness is inverted (`0` brightest, `255` darkest).
-Frames are RGB565 little-endian, sent after a rectangle header in chunks of
-`panel_width * 8` bytes. The header and payload are written separately, and
-short writes are completed or fail explicitly.
+a 16-byte command; 0°/90°/180°/270° map to portrait/landscape/reverse-portrait/
+reverse-landscape. Brightness is inverted (`0` brightest, `255` darkest) and
+uses the same truncation as the reference encoder. Frames are RGB565
+little-endian, sent after a rectangle header in chunks of `panel_width * 8`
+bytes. The header and payload are written separately, and short writes are
+completed or fail explicitly. Read operations use a one-second deadline and a
+full frame a six-second write deadline.
 
 ## Control Image and Limits
 

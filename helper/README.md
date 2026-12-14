@@ -104,6 +104,12 @@ The built-in font is resolved through the pinned `FontIndex`; a missing,
 modified or substituted `RobotoMono-Regular.ttf` fails both the catalogue entry
 and the preview with its checksum reason.
 
+For device access, discovery requires the exact sysfs identity and an active
+local session, `flock` prevents a second helper sender, and `fstat` rechecks the
+opened tty device number. HELLO silence is accepted only after exact D1
+validation; short, unknown and non-3.5 responses are errors. The udev rule uses
+`uaccess` and matches serial, interface and driver environment fields.
+
 Palette modes:
 
 - **original** — fixed background, text and accent colours;

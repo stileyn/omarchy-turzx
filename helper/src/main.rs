@@ -300,8 +300,10 @@ fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String>
     }
 
     let link = SerialLink::open(&selected.tty).map_err(|error| error.to_string())?;
+    link.verify_rdev(selected.rdev)
+        .map_err(|error| error.to_string())?;
     let mut rev = RevA::new(link, preview.image.width(), preview.image.height());
-    let hello = rev.hello().map_err(|error| error.to_string())?;
+    let hello = rev.hello(true).map_err(|error| error.to_string())?;
     rev.screen_on().map_err(|error| error.to_string())?;
     rev.orientation(rotation_to_orientation(rotation))
         .map_err(|error| error.to_string())?;
@@ -428,6 +430,14 @@ mod tests {
     use super::*;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn rotation_maps_to_driver_orientation() {
+        assert_eq!(rotation_to_orientation(Rotation::Deg0), 0);
+        assert_eq!(rotation_to_orientation(Rotation::Deg90), 2);
+        assert_eq!(rotation_to_orientation(Rotation::Deg180), 1);
+        assert_eq!(rotation_to_orientation(Rotation::Deg270), 3);
+    }
 
     #[test]
     fn rejects_preview_output_inside_resources() -> Result<(), Box<dyn std::error::Error>> {

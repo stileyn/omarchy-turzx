@@ -108,6 +108,22 @@ impl SerialLink {
         Ok(Self { locked })
     }
 
+    /// Checks that an opened descriptor still has the expected tty device number.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the descriptor is not the detected device.
+    pub fn verify_rdev(&self, expected: u64) -> Result<(), Error> {
+        let stat = nix::sys::stat::fstat(self.locked.as_fd())
+            .map_err(|error| Error::new(format!("cannot inspect serial descriptor: {error}")))?;
+        if stat.st_rdev != expected {
+            return Err(Error::new(
+                "serial descriptor does not match the selected TURZX",
+            ));
+        }
+        Ok(())
+    }
+
     /// Wraps an already-open descriptor, used by pty tests.
     ///
     /// # Errors
@@ -263,16 +279,21 @@ impl<L: Link> RevA<L> {
 
     /// Sends HELLO and identifies the panel.
     ///
+    /// Silence is accepted only when the caller has already verified the exact
+    /// D1 identity and passes `allow_silence`.
+    ///
     /// # Errors
     ///
-    /// Returns an error for an unknown or mismatched response.
-    pub fn hello(&mut self) -> Result<Hello, Error> {
+    /// Returns an error for an unknown, short or mismatched response, or for
+    /// silence when it is not allowed.
+    pub fn hello(&mut self, allow_silence: bool) -> Result<Hello, Error> {
         self.link.write_all(&[COMMAND_HELLO; 6])?;
         let mut response = [0_u8; 6];
         let outcome = self.link.read_exact(&mut response)?;
         self.link.flush_input()?;
         match outcome {
-            ReadOutcome::Timeout => Ok(Hello::TuringSilence),
+            ReadOutcome::Timeout if allow_silence => Ok(Hello::TuringSilence),
+            ReadOutcome::Timeout => Err(Error::new("HELLO timed out without an exact D1 match")),
             ReadOutcome::Short => Err(Error::new("short HELLO response")),
             ReadOutcome::Complete if response == [0x01; 6] => Ok(Hello::UsbMonitor35),
             ReadOutcome::Complete if response == [0x02; 6] || response == [0x03; 6] => {
@@ -309,7 +330,7 @@ impl<L: Link> RevA<L> {
         if level > 100 {
             return Err(Error::new("brightness must be between 0 and 100"));
         }
-        let absolute = 255 - (u16::from(level) * 255 / 100);
+        let absolute = (25_500 - u16::from(level) * 255) / 100;
         self.command(COMMAND_BRIGHTNESS, absolute, 0, 0, 0)
     }
 
@@ -450,13 +471,17 @@ mod tests {
     #[test]
     fn hello_accepts_only_the_3_5_response_or_silence() -> Result<(), Box<dyn std::error::Error>> {
         let link = SimulatedLink::new([0x01; 6], usize::MAX);
-        assert_eq!(RevA::new(link, 320, 480).hello()?, Hello::UsbMonitor35);
+        assert_eq!(RevA::new(link, 320, 480).hello(true)?, Hello::UsbMonitor35);
         let link = SimulatedLink::timeout();
-        assert_eq!(RevA::new(link, 320, 480).hello()?, Hello::TuringSilence);
+        assert_eq!(RevA::new(link, 320, 480).hello(true)?, Hello::TuringSilence);
         let link = SimulatedLink::new([0x02; 6], usize::MAX);
-        assert!(RevA::new(link, 320, 480).hello().is_err());
+        assert!(RevA::new(link, 320, 480).hello(false).is_err());
+        let link = SimulatedLink::new([0x03; 6], usize::MAX);
+        assert!(RevA::new(link, 320, 480).hello(false).is_err());
+        let link = SimulatedLink::timeout();
+        assert!(RevA::new(link, 320, 480).hello(false).is_err());
         let link = SimulatedLink::new([0x01; 5], usize::MAX);
-        assert!(RevA::new(link, 320, 480).hello().is_err());
+        assert!(RevA::new(link, 320, 480).hello(false).is_err());
         Ok(())
     }
 
@@ -465,6 +490,7 @@ mod tests {
         let mut link = SimulatedLink::new([], usize::MAX);
         let mut rev = RevA::new(&mut link, 320, 480);
         rev.brightness(0)?;
+        rev.brightness(50)?;
         rev.brightness(100)?;
         assert!(rev.brightness(101).is_err());
         assert_eq!(
@@ -473,8 +499,24 @@ mod tests {
         );
         assert_eq!(
             link.written.get(6..12),
+            Some(&[31, 192, 0, 0, 0, COMMAND_BRIGHTNESS][..])
+        );
+        assert_eq!(
+            link.written.get(12..18),
             Some(&[0, 0, 0, 0, 0, COMMAND_BRIGHTNESS][..])
         );
+        Ok(())
+    }
+
+    #[test]
+    fn verifies_the_opened_descriptor_device_number() -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::fd::AsRawFd;
+        let pty = nix::pty::openpty(None, None)?;
+        let slave_path = std::fs::read_link(format!("/proc/self/fd/{}", pty.slave.as_raw_fd()))?;
+        let expected = nix::sys::stat::stat(&slave_path)?.st_rdev;
+        let link = SerialLink::from_file(File::from(pty.slave))?;
+        link.verify_rdev(expected)?;
+        assert!(link.verify_rdev(expected ^ 1).is_err());
         Ok(())
     }
 

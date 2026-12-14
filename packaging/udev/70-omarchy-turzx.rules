@@ -1,4 +1,4 @@
 # Narrow access rule for the single TURZX 3.5" Revision A target.
 # Install only after verifying the target fields; grant the active seat ACL
 # instead of world-writable permissions.
-SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5722", ATTRS{serial}=="USB35INCHIPSV2", ATTRS{bInterfaceNumber}=="00", ENV{ID_USB_DRIVER}=="cdc_acm", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5722", ENV{ID_SERIAL_SHORT}=="USB35INCHIPSV2", ENV{ID_USB_INTERFACE_NUM}=="00", ENV{ID_USB_DRIVER}=="cdc_acm", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

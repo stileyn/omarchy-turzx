@@ -45,6 +45,7 @@ impl Fixture {
         fs::write(parent.join("product"), product).unwrap();
         let class = self.root.join(format!("sys/class/tty/{name}"));
         fs::create_dir_all(&class).unwrap();
+        fs::write(class.join("dev"), "166:0").unwrap();
         symlink(&interface, class.join("device")).unwrap();
         let tty = self.root.join("dev").join(name);
         fs::write(&tty, b"").unwrap();
@@ -89,6 +90,7 @@ fn selects_one_full_match() {
             assert_eq!(device.tty, tty);
             assert_eq!(device.interface, "00");
             assert_eq!(device.driver, "cdc_acm");
+            assert_eq!(device.rdev, nix::sys::stat::makedev(166, 0));
         }
         other => panic!("unexpected detection: {other:?}"),
     }
