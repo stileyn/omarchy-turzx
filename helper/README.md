@@ -128,9 +128,9 @@ RTS/CTS. A frame has a six-second overall deadline and aborts after one second
 without progress. Completion waits for `tcdrain` with a one-second limit. A
 timed-out drain flushes the queue, gives the worker a short grace and returns
 without waiting indefinitely for a hung worker; the descriptor is shared, not
-duplicated. Brightness is validated before the port is opened, and a flipped
-rotation is rendered once in the base layout and applied by the orientation
-command.
+duplicated. Brightness is validated before the port is opened. The host layout
+is portrait for 0°/180° and landscape for 90°; 270° uses the opposite landscape
+frame, as confirmed on the stand.
 
 Palette modes:
 

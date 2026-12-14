@@ -320,7 +320,12 @@ fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String>
 }
 
 fn render_push_preview(resources: &Path, rotation: Rotation) -> Result<Preview, Error> {
-    render_preview_with_rotation(resources, "omarchy", &Metrics::demo(), rotation.base())
+    render_preview_with_rotation(
+        resources,
+        "omarchy",
+        &Metrics::demo(),
+        rotation.render_rotation(),
+    )
 }
 
 fn send_control_frame(
@@ -455,14 +460,24 @@ mod tests {
     }
 
     #[test]
-    fn flipped_rotations_render_the_same_base_layout() -> Result<(), Box<dyn std::error::Error>> {
+    fn push_uses_the_verified_host_rotation() -> Result<(), Box<dyn std::error::Error>> {
         let resources = Path::new("resources");
         let portrait = render_push_preview(resources, Rotation::Deg0)?;
         let upside_down = render_push_preview(resources, Rotation::Deg180)?;
         assert_eq!(upside_down.image, portrait.image);
         let landscape = render_push_preview(resources, Rotation::Deg90)?;
         let reversed = render_push_preview(resources, Rotation::Deg270)?;
-        assert_eq!(reversed.image, landscape.image);
+        assert_ne!(reversed.image, landscape.image);
+        assert_eq!(
+            reversed.image,
+            render_preview_with_rotation(
+                resources,
+                "omarchy",
+                &Metrics::demo(),
+                Rotation::Deg270,
+            )?
+            .image
+        );
         assert_ne!(landscape.image, portrait.image);
         Ok(())
     }

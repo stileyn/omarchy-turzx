@@ -61,12 +61,15 @@ impl Rotation {
         }
     }
 
+    /// Host-side frame rotation for the selected physical mounting.
+    ///
+    /// The panel orientation command compensates for 180°, while 270° needs
+    /// the opposite landscape frame. This was confirmed on the physical stand.
     #[must_use]
-    pub const fn base(self) -> Self {
-        if self.is_landscape() {
-            Self::Deg90
-        } else {
-            Self::Deg0
+    pub const fn render_rotation(self) -> Self {
+        match self {
+            Self::Deg180 => Self::Deg0,
+            other => other,
         }
     }
 

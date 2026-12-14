@@ -126,10 +126,12 @@ silence mode.
 
 The six-byte command layout carries the rectangle and command. Orientation uses
 a 16-byte command; 0°/90°/180°/270° map to portrait/landscape/reverse-portrait/
-reverse-landscape. The frame is rendered only in the base layout (portrait for
-0°/180°, landscape for 90°/270°); the orientation command performs the flip, so
-a flipped frame is never rotated twice. Brightness is validated before the port
-is opened or any byte is written, then inverted (`0` brightest, `255` darkest)
+reverse-landscape. The host renders portrait for 0°/180° and landscape for
+90°. For 270° it pre-rotates the landscape frame by 180°, because the panel's
+reverse-landscape command does not compensate for the stand; this was confirmed
+on the physical display. The orientation command still applies the mounting.
+Brightness is validated before the port is opened or any byte is written, then
+inverted (`0` brightest, `255` darkest)
 with the same truncation as the reference encoder. Frames are RGB565
 little-endian, sent after a rectangle header in chunks of `panel_width * 8`
 bytes. The header and payload are written separately, and short writes are
