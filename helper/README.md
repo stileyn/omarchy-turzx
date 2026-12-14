@@ -150,7 +150,7 @@ therefore uses the maintained `serde-saphyr` parser directly:
 | --- | --- | --- | --- |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Typed catalogue, font manifest and theme subset |
 | `serde-saphyr` | 3.0.0 | MIT OR Apache-2.0 | YAML parsing after size and path checks |
-| `imagesize` | 0.15.0 | MIT | PNG/JPEG dimensions from headers before decoding |
+| `imagesize` | 0.15.0 | MIT | PNG dimensions from headers before decoding |
 | `png` | 0.18.1 | MIT OR Apache-2.0 | Local PNG decoding and preview encoding |
 | `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font integrity checks |

@@ -10,7 +10,7 @@ licenses below are checked by `cargo deny` and by the tests.
 | --- | --- | --- | --- |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Typed catalogue and theme structures |
 | `serde-saphyr` | 3.0.0 | MIT OR Apache-2.0 | YAML parsing |
-| `imagesize` | 0.15.0 | MIT | PNG/JPEG dimensions from headers |
+| `imagesize` | 0.15.0 | MIT | PNG dimensions from headers |
 | `png` | 0.18.1 | MIT OR Apache-2.0 | PNG decoding and preview encoding |
 | `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
 | `freetype-sys` | 0.23.0 | MIT | Bundled FreeType bindings |
