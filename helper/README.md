@@ -80,6 +80,26 @@ These are approved frames, not replacements for the independent reference
 PNGs. The original references remain the migration inputs and are never
 rewritten from the renderer output.
 
+## Omarchy Theme
+
+`omarchy` is a built-in catalogue entry, not a theme directory. It uses the
+same frozen metrics as the preview and draws four rows in portrait 320 × 480 or
+a 2×2 grid in landscape 480 × 320. Rotations 0° and 180° use portrait;
+90° and 270° use landscape. The layout is generated from the palette, so no
+raster background is read or overwritten.
+
+Palette modes:
+
+- **original** — fixed background, text and accent colours;
+- **manual** — strict `#RRGGBB` values; invalid input or text/background contrast
+  below 4.5:1 after RGB565 quantization is an error;
+- **system** — background, foreground and accent from Omarchy; a failing text
+  pair falls back to the more readable of white and black.
+
+Contrast is calculated from quantized RGB565 values with the sRGB relative
+luminance formula. The frame is generated in memory and can be rotated through
+0, 90, 180 and 270 degrees for tests and previews.
+
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
 A separate decoder reconstructs RGB pixels from those bytes without calling the
