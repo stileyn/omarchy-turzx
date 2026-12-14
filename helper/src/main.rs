@@ -4,9 +4,11 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use omarchy_turzx::device::{Detection, Detector};
 use omarchy_turzx::omarchy::{
     Rotation, manual_palette, original_palette, parse_hex, system_palette,
 };
+use omarchy_turzx::transport::{Hello, RevA, SerialLink};
 use omarchy_turzx::{
     Catalog, Comparison, Metrics, preview::render_omarchy, render_preview_with_rotation,
     verify_references,
@@ -31,6 +33,7 @@ fn run() -> Result<ExitCode, String> {
         "catalog" => run_catalog(arguments),
         "preview" => run_preview(arguments),
         "omarchy" => run_omarchy(arguments),
+        "push" => run_push(arguments),
         "verify" => run_verify(arguments),
         _ => Err(usage()),
     }
@@ -192,6 +195,142 @@ fn required_colour(value: Option<&str>, option: &str) -> Result<String, String> 
         .ok_or_else(|| format!("{option} is required for this palette"))
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the push command keeps detection, safety checks and frame output together"
+)]
+fn run_push(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let mut resources = None;
+    let mut device = None;
+    let mut rotation = 0_i32;
+    let mut brightness = 50_u8;
+    let mut dry_run = false;
+    let mut arguments = arguments;
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--resources" => resources = Some(next_value(&mut arguments, "--resources")?),
+            "--device" => device = Some(PathBuf::from(next_value(&mut arguments, "--device")?)),
+            "--rotation" => {
+                rotation = next_value(&mut arguments, "--rotation")?
+                    .parse()
+                    .map_err(|_| "rotation must be an integer".to_owned())?;
+            }
+            "--brightness" => {
+                brightness = next_value(&mut arguments, "--brightness")?
+                    .parse()
+                    .map_err(|_| "brightness must be an integer".to_owned())?;
+            }
+            "--dry-run" => dry_run = true,
+            _ => return Err(format!("unknown option: {argument}")),
+        }
+    }
+    let resources = PathBuf::from(resources.ok_or_else(|| "--resources is required".to_owned())?);
+    let rotation = Rotation::parse(rotation).map_err(|error| error.to_string())?;
+    let preview = render_preview_with_rotation(&resources, "omarchy", &Metrics::demo(), rotation)
+        .map_err(|error| error.to_string())?;
+
+    let selected = if let Some(requested) = device {
+        match Detector::new()
+            .detect()
+            .map_err(|error| error.to_string())?
+        {
+            Detection::One(detected) if detected.tty == requested => detected,
+            Detection::One(detected) => {
+                return Err(format!(
+                    "requested device {} is not the selected target {}",
+                    requested.display(),
+                    detected.tty.display()
+                ));
+            }
+            Detection::None => return Err("no compatible TURZX found".to_owned()),
+            Detection::Ambiguous(found) => {
+                return Err(format!(
+                    "ambiguous TURZX selection: {} matches",
+                    found.len()
+                ));
+            }
+        }
+    } else {
+        match Detector::new()
+            .detect()
+            .map_err(|error| error.to_string())?
+        {
+            Detection::One(detected) => detected,
+            Detection::None => return Err("no compatible TURZX found".to_owned()),
+            Detection::Ambiguous(found) => {
+                return Err(format!(
+                    "ambiguous TURZX selection: {} matches",
+                    found.len()
+                ));
+            }
+        }
+    };
+
+    if dry_run {
+        println!(
+            "would send {}x{} frame to {} at {} degrees and {}% brightness",
+            preview.image.width(),
+            preview.image.height(),
+            selected.tty.display(),
+            rotation.degrees(),
+            brightness
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let current = Detector::new()
+        .detect()
+        .map_err(|error| error.to_string())?;
+    match current {
+        Detection::One(device) if device == selected => {}
+        Detection::One(device) => {
+            return Err(format!(
+                "selected device changed from {} to {}",
+                selected.tty.display(),
+                device.tty.display()
+            ));
+        }
+        Detection::None => return Err("selected device disappeared before open".to_owned()),
+        Detection::Ambiguous(found) => {
+            return Err(format!(
+                "device selection became ambiguous: {} matches",
+                found.len()
+            ));
+        }
+    }
+
+    let link = SerialLink::open(&selected.tty).map_err(|error| error.to_string())?;
+    let mut rev = RevA::new(link, preview.image.width(), preview.image.height());
+    let hello = rev.hello().map_err(|error| error.to_string())?;
+    rev.screen_on().map_err(|error| error.to_string())?;
+    rev.orientation(rotation_to_orientation(rotation))
+        .map_err(|error| error.to_string())?;
+    rev.brightness(brightness)
+        .map_err(|error| error.to_string())?;
+    rev.frame(&preview.image)
+        .map_err(|error| error.to_string())?;
+    println!(
+        "sent control frame to {} ({}) with {} degrees and {}% brightness",
+        selected.tty.display(),
+        match hello {
+            Hello::UsbMonitor35 => "UsbMonitor 3.5",
+            Hello::TuringSilence => "Turing silence mode",
+        },
+        rotation.degrees(),
+        brightness
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+const fn rotation_to_orientation(rotation: Rotation) -> u8 {
+    match rotation {
+        Rotation::Deg0 => 0,
+        Rotation::Deg180 => 1,
+        Rotation::Deg90 => 2,
+        Rotation::Deg270 => 3,
+    }
+}
+
 fn run_verify(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut resources = None;
     let mut references = None;
@@ -281,7 +420,7 @@ fn next_value(
 }
 
 fn usage() -> String {
-    "usage: omarchy-turzx <catalog|preview|omarchy|verify> [options]".to_owned()
+    "usage: omarchy-turzx <catalog|preview|omarchy|push|verify> [options]".to_owned()
 }
 
 #[cfg(test)]

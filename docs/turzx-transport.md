@@ -84,8 +84,9 @@ short writes are completed or fail explicitly.
 
 The control image is a single deterministic `omarchy` frame. It is rendered
 from the fixed metrics snapshot and passed through the same RGB565 encoder used
-by the preview. No sensor polling, profile, QML or package installation is
-included.
+by the preview. The `push` command detects and rechecks the target immediately
+before opening it; `--dry-run` renders and reports the selected port without
+opening it. No sensor polling, profile, QML or package installation is included.
 
 The simulator and pseudo-terminal tests cover selection, HELLO variants,
 unknown responses, busy ownership, short writes, timeouts, RGB565 bytes and

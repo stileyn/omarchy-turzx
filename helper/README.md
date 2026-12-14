@@ -248,6 +248,18 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 `--accent` in `#RRGGBB` form. Manual palettes below the RGB565 contrast
 threshold fail; system palettes fall back to white or black text.
 
+The control-frame command is:
+
+```sh
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  push --resources helper/resources --rotation 0 --brightness 50 --dry-run
+```
+
+Without `--dry-run` the command selects the single matching TURZX, rechecks it,
+opens the port exclusively and sends the frame. `--device /dev/ttyACM0` is
+accepted only when it is the same target selected by discovery. The udev rule
+is in [`../packaging/udev/70-omarchy-turzx.rules`](../packaging/udev/70-omarchy-turzx.rules).
+
 ## Verification
 
 ```sh

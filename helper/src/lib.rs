@@ -7,6 +7,7 @@
 //! touch a display, real sensors or the network.
 
 pub mod catalog;
+pub mod device;
 pub mod error;
 mod fonts;
 pub mod image;
@@ -17,6 +18,7 @@ pub mod preview;
 mod resources;
 mod text;
 mod theme;
+pub mod transport;
 
 pub use catalog::{Catalog, CatalogEntry};
 pub use error::Error;
