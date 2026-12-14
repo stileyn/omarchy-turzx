@@ -5,18 +5,22 @@
 use std::cmp::min;
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
+use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, Flock, FlockArg, OFlag, fcntl};
 use nix::poll::{PollFd, PollFlags, poll};
 use nix::sys::termios::{
     BaudRate, ControlFlags, InputFlags, LocalFlags, OutputFlags, SetArg, SpecialCharacterIndices,
     cfmakeraw, cfsetispeed, cfsetospeed, tcgetattr, tcsetattr,
 };
+use nix::unistd::{read, write};
 use rustix::termios::{ioctl_tiocexcl, ioctl_tiocnxcl};
 
 use crate::error::Error;
@@ -113,7 +117,7 @@ pub enum Hello {
 
 /// A serial tty configured for Rev A.
 pub struct SerialLink {
-    locked: Flock<File>,
+    locked: Arc<Flock<File>>,
 }
 
 impl SerialLink {
@@ -163,19 +167,21 @@ impl SerialLink {
             )
             .open(path)
             .map_err(|error| Error::new(format!("cannot open {}: {error}", path.display())))?;
-        let locked = Flock::lock(file, FlockArg::LockExclusiveNonblock)
-            .map_err(|(_, error)| Error::new(format!("serial port is busy: {error}")))?;
+        let locked = Arc::new(
+            Flock::lock(file, FlockArg::LockExclusiveNonblock)
+                .map_err(|(_, error)| Error::new(format!("serial port is busy: {error}")))?,
+        );
         if let Some(expected) = expected_rdev {
-            verify_rdev(&locked, expected)?;
+            verify_rdev(locked.as_ref(), expected)?;
         }
-        ioctl_tiocexcl(locked.as_fd())
+        ioctl_tiocexcl(locked.as_ref().as_fd())
             .map_err(|error| Error::new(format!("cannot make serial port exclusive: {error}")))?;
         if let Err(error) = check() {
-            let _ = ioctl_tiocnxcl(locked.as_fd());
+            let _ = ioctl_tiocnxcl(locked.as_ref().as_fd());
             return Err(error);
         }
-        if let Err(error) = configure(&locked) {
-            let _ = ioctl_tiocnxcl(locked.as_fd());
+        if let Err(error) = configure(locked.as_ref()) {
+            let _ = ioctl_tiocnxcl(locked.as_ref().as_fd());
             return Err(error);
         }
         Ok(Self { locked })
@@ -187,7 +193,7 @@ impl SerialLink {
     ///
     /// Returns an error when the descriptor is not the detected device.
     pub fn verify_rdev(&self, expected: u64) -> Result<(), Error> {
-        verify_rdev(&self.locked, expected)
+        verify_rdev(self.locked.as_ref(), expected)
     }
 
     /// Wraps an already-open descriptor, used by pty tests.
@@ -198,8 +204,10 @@ impl SerialLink {
     pub fn from_file(file: File) -> Result<Self, Error> {
         fcntl(&file, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))
             .map_err(|error| Error::new(format!("cannot make serial fd nonblocking: {error}")))?;
-        let locked = Flock::lock(file, FlockArg::LockExclusiveNonblock)
-            .map_err(|(_, error)| Error::new(format!("serial port is busy: {error}")))?;
+        let locked = Arc::new(
+            Flock::lock(file, FlockArg::LockExclusiveNonblock)
+                .map_err(|(_, error)| Error::new(format!("serial port is busy: {error}")))?,
+        );
         ioctl_tiocexcl(locked.as_fd())
             .map_err(|error| Error::new(format!("cannot make serial port exclusive: {error}")))?;
         if let Err(error) = configure(&locked) {
@@ -212,7 +220,7 @@ impl SerialLink {
 
 impl Drop for SerialLink {
     fn drop(&mut self) {
-        let _ = ioctl_tiocnxcl(self.locked.as_fd());
+        let _ = ioctl_tiocnxcl(self.locked.as_ref().as_fd());
     }
 }
 
@@ -232,14 +240,14 @@ impl Link for SerialLink {
             let Some(remaining) = bytes.get(offset..) else {
                 return Err(Error::new("serial write offset is invalid"));
             };
-            match self.locked.write(remaining) {
+            match write(self.locked.as_ref().as_fd(), remaining) {
                 Ok(0) => return Err(Error::new("serial write made no progress")),
                 Ok(count) => {
                     offset += count;
                     last_progress = Instant::now();
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    let _ = poll_until(self.locked.as_fd(), PollFlags::POLLOUT, limit)?;
+                Err(Errno::EAGAIN) => {
+                    let _ = poll_until(self.locked.as_ref().as_fd(), PollFlags::POLLOUT, limit)?;
                 }
                 Err(error) => return Err(Error::new(format!("serial write failed: {error}"))),
             }
@@ -269,7 +277,7 @@ impl Link for SerialLink {
             let Some(remaining) = bytes.get_mut(offset..) else {
                 return Err(Error::new("serial read offset is invalid"));
             };
-            match self.locked.read(remaining) {
+            match read(self.locked.as_ref().as_fd(), remaining) {
                 Ok(0) => {
                     return if offset == 0 {
                         Ok(ReadOutcome::Timeout)
@@ -281,13 +289,13 @@ impl Link for SerialLink {
                     offset += count;
                     last_progress = Instant::now();
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                Err(Errno::EAGAIN) => {
                     let limit = if offset == 0 {
                         min(first_byte, deadline)
                     } else {
                         min(deadline, last_progress + PROGRESS_TIMEOUT)
                     };
-                    let _ = poll_until(self.locked.as_fd(), PollFlags::POLLIN, limit)?;
+                    let _ = poll_until(self.locked.as_ref().as_fd(), PollFlags::POLLIN, limit)?;
                 }
                 Err(error) => return Err(Error::new(format!("serial read failed: {error}"))),
             }
@@ -295,48 +303,42 @@ impl Link for SerialLink {
     }
 
     fn flush_input(&mut self) -> Result<(), Error> {
-        nix::sys::termios::tcflush(self.locked.as_fd(), nix::sys::termios::FlushArg::TCIFLUSH)
-            .map_err(|error| Error::new(format!("cannot flush serial input: {error}")))
+        nix::sys::termios::tcflush(
+            self.locked.as_ref().as_fd(),
+            nix::sys::termios::FlushArg::TCIFLUSH,
+        )
+        .map_err(|error| Error::new(format!("cannot flush serial input: {error}")))
     }
 
     fn drain(&mut self, deadline: Instant) -> Result<(), Error> {
-        wait_for_output(|| pending_output(self.locked.as_fd()), deadline)
-    }
-}
-
-fn wait_for_output(
-    mut pending: impl FnMut() -> Result<u32, Error>,
-    deadline: Instant,
-) -> Result<(), Error> {
-    loop {
-        if pending()? == 0 {
-            return Ok(());
-        }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(Error::new("serial output drain timed out"));
         }
-        std::thread::sleep(remaining.min(Duration::from_millis(10)));
+        let locked = Arc::clone(&self.locked);
+        let (sender, receiver) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let _ = sender.send(nix::sys::termios::tcdrain(locked.as_ref().as_fd()));
+        });
+        match receiver.recv_timeout(remaining) {
+            Ok(result) => {
+                let _ = worker.join();
+                result.map_err(|error| Error::new(format!("cannot drain serial output: {error}")))
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let _ = nix::sys::termios::tcflush(
+                    self.locked.as_ref().as_fd(),
+                    nix::sys::termios::FlushArg::TCOFLUSH,
+                );
+                let _ = worker.join();
+                Err(Error::new("serial output drain timed out"))
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let _ = worker.join();
+                Err(Error::new("serial output drain worker stopped"))
+            }
+        }
     }
-}
-
-#[expect(
-    unsafe_code,
-    reason = "TIOCOUTQ has no safe wrapper; it reads one c_int from the tty"
-)]
-fn pending_output(fd: std::os::fd::BorrowedFd<'_>) -> Result<u32, Error> {
-    use std::os::fd::AsRawFd as _;
-
-    let mut pending: nix::libc::c_int = 0;
-    // SAFETY: TIOCOUTQ writes one c_int to the valid pointer.
-    let result = unsafe { nix::libc::ioctl(fd.as_raw_fd(), nix::libc::TIOCOUTQ, &mut pending) };
-    if result == -1 {
-        return Err(Error::new(format!(
-            "cannot read serial output queue: {}",
-            std::io::Error::last_os_error()
-        )));
-    }
-    Ok(u32::try_from(pending.max(0)).unwrap_or(0))
 }
 
 fn poll_until(
@@ -656,6 +658,7 @@ impl Link for SimulatedLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read as _, Write as _};
     use std::os::fd::AsRawFd;
     use std::thread;
 
@@ -905,16 +908,19 @@ mod tests {
     }
 
     #[test]
-    fn output_drain_returns_when_the_queue_is_empty() {
-        assert!(wait_for_output(|| Ok(0), Instant::now() + Duration::from_secs(1)).is_ok());
+    fn drain_returns_for_an_empty_pty() -> Result<(), Box<dyn std::error::Error>> {
+        let pty = nix::pty::openpty(None, None)?;
+        let mut link = SerialLink::from_file(File::from(pty.slave))?;
+        link.drain(Instant::now() + Duration::from_secs(1))?;
+        Ok(())
     }
 
     #[test]
-    fn output_drain_stops_at_the_deadline() {
-        let started = Instant::now();
-        let result = wait_for_output(|| Ok(1), Instant::now() + Duration::from_millis(30));
-        assert!(result.is_err());
-        assert!(started.elapsed() < Duration::from_secs(1));
+    fn drain_with_an_expired_deadline_fails() -> Result<(), Box<dyn std::error::Error>> {
+        let pty = nix::pty::openpty(None, None)?;
+        let mut link = SerialLink::from_file(File::from(pty.slave))?;
+        assert!(link.drain(Instant::now()).is_err());
+        Ok(())
     }
 
     #[test]

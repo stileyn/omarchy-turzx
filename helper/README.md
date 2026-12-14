@@ -116,8 +116,9 @@ started response within six seconds with one second of progress at most.
 Silence is accepted only after exact D1 validation; short, unknown and non-3.5
 responses are errors. The port is configured explicitly for 115200 8N1 with
 RTS/CTS. A frame has a six-second overall deadline and aborts after one second
-without progress; completion waits for the kernel output queue to empty using
-`TIOCOUTQ`, without creating another descriptor. Brightness is validated before
+without progress; completion waits for `tcdrain` under the same deadline, and a
+timed-out drain flushes the queue and joins its worker without duplicating the
+descriptor. Brightness is validated before
 the port is opened, and a flipped rotation is rendered once in the base layout
 and applied by the orientation command. The udev rule uses `uaccess` and matches
 serial, interface and driver environment fields.

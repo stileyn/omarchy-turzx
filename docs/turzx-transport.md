@@ -35,10 +35,10 @@ opened.
 The helper uses an exclusive `flock` on the opened tty and sets the kernel
 `TIOCEXCL` flag, so another open of the same tty fails with `EBUSY`. On drop it
 clears exclusivity with `TIOCNXCL` before closing the descriptor, so a
-completed, failed or timed-out run never leaves the tty exclusive. No worker
-thread or duplicated descriptor outlives a deadline. It closes the port on
-every error. A second helper instance does not send commands while the first
-owns the port.
+completed, failed or timed-out run never leaves the tty exclusive. The drain
+shares the opened descriptor, and a timed-out drain flushes the output queue and
+joins its worker before returning. It closes the port on every error. A second
+helper instance does not send commands while the first owns the port.
 
 After opening and before applying any terminal settings, `fstat` must match the
 tty device number read from sysfs; a replacement between discovery and open is
@@ -103,10 +103,11 @@ with the same truncation as the reference encoder. Frames are RGB565
 little-endian, sent after a rectangle header in chunks of `panel_width * 8`
 bytes. The header and payload are written separately, and short writes are
 completed or fail explicitly. A frame has a six-second operation deadline and
-aborts after one second without write progress. Completion waits until the
-kernel output queue is empty, checked through `TIOCOUTQ` under the same
-deadline; no extra descriptor is created for that wait. Read operations require
-the first byte within one second.
+aborts after one second without write progress. Completion waits for `tcdrain`
+under the same deadline. On expiry the output queue is flushed and the worker is
+joined before the error is returned; the worker shares the opened descriptor
+instead of duplicating it. Read operations require the first byte within one
+second.
 
 ## Control Image and Limits
 
