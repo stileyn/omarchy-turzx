@@ -64,6 +64,22 @@ can change glyph antialiasing, and `classic-blue` now draws the corrected
 review; they are not recorded as an accepted baseline, and the reference files
 are never rewritten from the renderer output.
 
+## Approved Frames
+
+The architect visually approved the three current frames at revision
+`e04aa6adaf29c27e2fdc1e1ec7593dae3016a7f0`. The regression test pins the
+SHA-256 of their decoded RGB bytes:
+
+| Theme | SHA-256 |
+| --- | --- |
+| `demo` | `e77915c20354b85b705ede382031ce326bcd645d2ea127bc737fe21cdb3d5ff4` |
+| `classic-blue` | `9b15d09eb76d607eb3b94b3a5c5d3985224d3cb8524c171ea8c842c201fabfdc` |
+| `simple-blue` | `243b0d62783c3ed5f95e3245b5e4586a6bda6035b53354690e2554d8793124e5` |
+
+These are approved frames, not replacements for the independent reference
+PNGs. The original references remain the migration inputs and are never
+rewritten from the renderer output.
+
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
 A separate decoder reconstructs RGB pixels from those bytes without calling the

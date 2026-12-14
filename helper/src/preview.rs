@@ -438,6 +438,41 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_values_render_dashes_and_empty_bars() -> Result<(), Error> {
+        let reading = MetricReading {
+            available: false,
+            value: 50.0,
+            text: "50".to_owned(),
+            unit: "%".to_owned(),
+        };
+        assert_eq!(format_reading(&reading, true, 3), " --");
+        let style = GraphStyle {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 5,
+            min_value: 0.0,
+            max_value: 100.0,
+            bar_color: Rgb::WHITE,
+            outline: false,
+            background_color: Rgb::BLACK,
+            background_image: None,
+        };
+        let mut frame = RgbImage::new(10, 5, Rgb::BLACK)?;
+        let mut images = HashMap::new();
+        draw_graph(&mut frame, &style, &reading, &mut images)?;
+        assert!(
+            frame
+                .pixels()
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|pixel| pixel == &[0, 0, 0])
+        );
+        Ok(())
+    }
+
+    #[test]
     fn rejects_a_static_image_with_wrong_dimensions() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let theme = RenderTheme {

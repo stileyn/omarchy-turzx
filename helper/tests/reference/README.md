@@ -22,3 +22,7 @@ bundled 2.13.2 renderer can change glyph antialiasing, and `classic-blue` now
 draws the corrected `MEMORY.VIRTUAL.USED` value. Those findings require explicit
 reference review; they are not an accepted baseline, and the reference is never
 rewritten from the renderer output.
+
+The architect-approved decoded RGB hashes are recorded in
+[`../../README.md`](../../README.md) and pinned by a regression test. They are
+not replacements for these independent reference files.

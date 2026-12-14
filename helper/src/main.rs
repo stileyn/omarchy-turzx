@@ -166,7 +166,10 @@ fn ensure_output_outside_resources(resources: &Path, output: &Path) -> Result<()
     let resources = resources
         .canonicalize()
         .map_err(|error| format!("cannot resolve resources: {error}"))?;
-    let parent = output.parent().unwrap_or_else(|| Path::new("."));
+    let parent = output
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     let parent = parent
         .canonicalize()
         .map_err(|error| format!("cannot resolve output directory: {error}"))?;

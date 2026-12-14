@@ -636,6 +636,7 @@ fn validate_memory(
     let Some(virtual_memory) = &memory.virtual_memory else {
         return Ok(());
     };
+    validate_interval("STATS.MEMORY.VIRTUAL", virtual_memory.interval)?;
     if let Some(text) = &virtual_memory.percent_text {
         add_view(state, "STATS.MEMORY.VIRTUAL.PERCENT_TEXT", text.show)?;
         validate_text(
@@ -673,6 +674,7 @@ fn validate_disk(
 ) -> Result<(), Error> {
     validate_interval("STATS.DISK", disk.interval)?;
     if let Some(used) = &disk.used {
+        validate_interval("STATS.DISK.USED", used.interval)?;
         if let Some(text) = &used.text {
             add_view(state, "STATS.DISK.USED.TEXT", text.show)?;
             validate_text("STATS.DISK.USED.TEXT", text, theme_dir, fonts, state, false)?;

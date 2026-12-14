@@ -261,6 +261,32 @@ fn rejects_a_non_png_image_for_preview() -> Result<(), Box<dyn std::error::Error
 }
 
 #[test]
+fn rejects_a_nested_memory_interval_above_the_limit() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(
+        &directory,
+        "    VIRTUAL:\n",
+        "    VIRTUAL:\n      INTERVAL: 4000\n",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "expected 0 to 3600");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_nested_disk_interval_above_the_limit() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = copy_resources()?;
+    replace_theme(
+        &directory,
+        "    USED:\n",
+        "    USED:\n      INTERVAL: 4000\n",
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    assert_invalid(&catalog, "expected 0 to 3600");
+    Ok(())
+}
+
+#[test]
 fn rejects_an_unknown_field() -> Result<(), Box<dyn std::error::Error>> {
     let directory = copy_resources()?;
     append_theme(&directory, "EVIL: true\n")?;

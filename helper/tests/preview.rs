@@ -7,13 +7,65 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use omarchy_turzx::{
     Metrics, compare_frames, encode_rgb565,
     image::{Rgb, RgbImage},
+    layout::Metric,
     render_preview, verify_rgb565,
 };
+use sha2::{Digest, Sha256};
 
 const THEMES: [&str; 3] = ["demo", "classic-blue", "simple-blue"];
 
 fn resources() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("resources")
+}
+
+#[test]
+fn approved_frames_match_pinned_rgb_hashes() -> Result<(), Box<dyn std::error::Error>> {
+    let expected = [
+        (
+            "demo",
+            "e77915c20354b85b705ede382031ce326bcd645d2ea127bc737fe21cdb3d5ff4",
+        ),
+        (
+            "classic-blue",
+            "9b15d09eb76d607eb3b94b3a5c5d3985224d3cb8524c171ea8c842c201fabfdc",
+        ),
+        (
+            "simple-blue",
+            "243b0d62783c3ed5f95e3245b5e4586a6bda6035b53354690e2554d8793124e5",
+        ),
+    ];
+    for (theme, expected_hash) in expected {
+        let preview = render_preview(&resources(), theme, &Metrics::demo())?;
+        let digest = Sha256::digest(preview.image.pixels());
+        assert_eq!(hex_digest(&digest), expected_hash, "{theme}");
+    }
+    Ok(())
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut text, "{byte:02x}");
+    }
+    text
+}
+
+#[test]
+fn missing_gpu_marks_every_gpu_view_unavailable() -> Result<(), Box<dyn std::error::Error>> {
+    let metrics = without_gpu(&Metrics::demo());
+    for metric in [
+        Metric::GpuPercent,
+        Metric::GpuMemoryPercent,
+        Metric::GpuMemoryBytes,
+        Metric::GpuTemperature,
+    ] {
+        assert!(!metric.read(&metrics).available, "{metric:?}");
+    }
+    let base = render_preview(&resources(), "demo", &Metrics::demo())?;
+    let missing = render_preview(&resources(), "demo", &metrics)?;
+    assert_ne!(base.image, missing.image);
+    Ok(())
 }
 
 #[test]
