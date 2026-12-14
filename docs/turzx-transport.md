@@ -86,7 +86,19 @@ sudo udevadm trigger --action=add /sys/class/tty/ttyACM0
 ```
 
 Rollback removes `/etc/udev/rules.d/70-omarchy-turzx.rules`, reloads udev and
-triggers the same target path with `--action=change`. Replace `ttyACM0` with
+triggers the same target path with `--action=change`. Removing the rule can
+leave an already granted `uaccess` ACL on the device, so remove the extended
+ACL on that target explicitly:
+
+```sh
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=change /sys/class/tty/ttyACM0
+sudo setfacl -x u:"$USER" /dev/ttyACM0
+sudo setfacl -b /dev/ttyACM0
+```
+
+`setfacl -b` removes the now-empty extended ACL while keeping the base
+`root:uucp` mode. It must target only `/dev/ttyACM0`. Replace `ttyACM0` with
 the currently selected name if it changed. The helper never asks the shell for
 privileges.
 
