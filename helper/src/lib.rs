@@ -12,6 +12,7 @@ mod fonts;
 pub mod image;
 pub mod layout;
 mod limits;
+pub mod omarchy;
 pub mod preview;
 mod resources;
 mod text;

@@ -170,6 +170,15 @@ fn renders_edge_values_and_missing_gpu() -> Result<(), Box<dyn std::error::Error
 }
 
 #[test]
+fn previews_the_built_in_omarchy_theme() -> Result<(), Box<dyn std::error::Error>> {
+    let preview = render_preview(&resources(), "omarchy", &Metrics::demo())?;
+    assert_eq!(preview.image.width(), 320);
+    assert_eq!(preview.image.height(), 480);
+    assert_ne!(preview.text_boxes.len(), 0);
+    Ok(())
+}
+
+#[test]
 fn rejects_an_unknown_theme() {
     match render_preview(&resources(), "missing", &Metrics::demo()) {
         Err(_) => {}

@@ -215,6 +215,23 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 all three reference themes, compares decoded pixels with the fixed files, prints
 the differing pixel count and exits nonzero on a mismatch.
 
+The Omarchy theme commands are:
+
+```sh
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  omarchy --resources helper/resources --rotation 90 \
+  --palette original --output /tmp/omarchy-90.png
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  omarchy --resources helper/resources --rotation 0 \
+  --palette manual --background '#000000' --text '#FFFFFF' \
+  --accent '#FF0000' --output /tmp/omarchy-manual.png
+```
+
+`--rotation` accepts 0, 90, 180 and 270. `--palette` accepts `original`,
+`manual` or `system`; manual and system require `--background`, `--text` and
+`--accent` in `#RRGGBB` form. Manual palettes below the RGB565 contrast
+threshold fail; system palettes fall back to white or black text.
+
 ## Verification
 
 ```sh

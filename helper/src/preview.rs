@@ -13,8 +13,9 @@ use crate::image::{Rect, Rgb, RgbImage};
 use crate::layout::{
     GraphStyle, MetricReading, Metrics, Preview, RenderItem, RenderTheme, TextStyle,
 };
-use crate::limits::{SCREEN_HEIGHT, SCREEN_WIDTH};
-use crate::resources::{canonical_dir, resolve_dir};
+use crate::limits::{MAX_FONT_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH};
+use crate::omarchy::{self, Palette, Rotation, THEME_ID as OMARCHY_ID};
+use crate::resources::{canonical_dir, resolve_dir, resolve_file};
 use crate::text;
 use crate::theme::load_render_theme;
 
@@ -61,6 +62,14 @@ pub fn render_preview(
     if let Err(error) = entry.summary() {
         return Err(error.clone());
     }
+    if entry.is_built_in() {
+        return render_omarchy(
+            &resources,
+            Rotation::Deg0,
+            omarchy::original_palette(),
+            metrics,
+        );
+    }
     let themes = canonical_dir(&resources.join("themes"), "themes")?;
     let theme_dir = resolve_dir(&themes, Path::new(entry.directory()))?;
     let fonts_root = canonical_dir(&resources.join("fonts"), "fonts")?;
@@ -68,6 +77,32 @@ pub fn render_preview(
     let (image, text_boxes) = render_theme(&theme, metrics)?;
     Ok(Preview {
         theme: theme_id.to_owned(),
+        image,
+        text_boxes,
+    })
+}
+
+/// Renders the built-in Omarchy theme with an explicit rotation and palette.
+///
+/// # Errors
+///
+/// Returns an error when the packaged font cannot be loaded or rendering fails.
+pub fn render_omarchy(
+    resources: &Path,
+    rotation: Rotation,
+    palette: Palette,
+    metrics: &Metrics,
+) -> Result<Preview, Error> {
+    let resources = canonical_dir(resources, "resources")?;
+    let fonts_root = canonical_dir(&resources.join("fonts"), "fonts")?;
+    let (font, _) = resolve_file(
+        &fonts_root,
+        Path::new("RobotoMono-Regular.ttf"),
+        MAX_FONT_BYTES,
+    )?;
+    let (image, text_boxes) = omarchy::render(metrics, rotation, palette, &font)?;
+    Ok(Preview {
+        theme: OMARCHY_ID.to_owned(),
         image,
         text_boxes,
     })
@@ -83,6 +118,9 @@ pub fn verify_references(resources: &Path, references: &Path) -> Result<Vec<Comp
     let catalog = Catalog::load(&resources)?;
     let mut comparisons = Vec::new();
     for entry in catalog.entries() {
+        if entry.is_built_in() {
+            continue;
+        }
         if let Err(error) = entry.summary() {
             return Err(error.clone());
         }
