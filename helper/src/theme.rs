@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::error::Error;
 use crate::fonts::FontIndex;
-use crate::image::Rgb;
+use crate::image::{Rgb, RgbImage};
 use crate::layout::{
     GraphStyle, Metric as ReadingMetric, RenderImage, RenderItem, RenderText, RenderTheme,
     TextStyle,
@@ -364,9 +364,9 @@ fn validate_image(
     state: &mut ThemeState,
 ) -> Result<(), Error> {
     let relative = safe_relative(relative)?;
-    if !has_extension(&relative, &["png", "jpg", "jpeg"]) {
+    if !has_extension(&relative, &["png"]) {
         return Err(Error::new(format!(
-            "{context}: unsupported image extension"
+            "{context}: only PNG images are supported by the preview"
         )));
     }
     let (path, size) = resolve_file(theme_dir, &relative, MAX_IMAGE_BYTES)?;
@@ -381,6 +381,13 @@ fn validate_image(
         return Err(Error::new(format!(
             "{context}: image is {}x{}, expected {}x{}",
             image_size.width, image_size.height, width, height
+        )));
+    }
+    let decoded = RgbImage::load_png(&path)
+        .map_err(|error| Error::new(format!("{context}: cannot decode image: {error}")))?;
+    if decoded.width() != width || decoded.height() != height {
+        return Err(Error::new(format!(
+            "{context}: decoded image does not match its declared size"
         )));
     }
     Ok(())

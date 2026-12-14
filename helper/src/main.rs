@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use omarchy_turzx::{Catalog, Comparison, Metrics, render_preview, verify_references};
@@ -92,6 +92,7 @@ fn run_preview(arguments: impl Iterator<Item = String>) -> Result<ExitCode, Stri
     let resources = PathBuf::from(resources.ok_or_else(|| "--resources is required".to_owned())?);
     let theme = theme.ok_or_else(|| "--theme is required".to_owned())?;
     let output = PathBuf::from(output.ok_or_else(|| "--output is required".to_owned())?);
+    ensure_output_outside_resources(&resources, &output)?;
     let preview =
         render_preview(&resources, &theme, &Metrics::demo()).map_err(|error| error.to_string())?;
     preview
@@ -161,6 +162,29 @@ fn print_comparison(comparison: &Comparison) {
     );
 }
 
+fn ensure_output_outside_resources(resources: &Path, output: &Path) -> Result<(), String> {
+    let resources = resources
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve resources: {error}"))?;
+    let parent = output.parent().unwrap_or_else(|| Path::new("."));
+    let parent = parent
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve output directory: {error}"))?;
+    let name = output
+        .file_name()
+        .ok_or_else(|| "output path has no file name".to_owned())?;
+    let candidate = parent.join(name);
+    if candidate.starts_with(&resources) {
+        return Err("preview output must be outside the packaged resources".to_owned());
+    }
+    if let Ok(target) = output.canonicalize()
+        && target.starts_with(&resources)
+    {
+        return Err("preview output must be outside the packaged resources".to_owned());
+    }
+    Ok(())
+}
+
 fn next_value(
     arguments: &mut impl Iterator<Item = String>,
     option: &str,
@@ -172,4 +196,32 @@ fn next_value(
 
 fn usage() -> String {
     "usage: omarchy-turzx <catalog|preview|verify> [options]".to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn rejects_preview_output_inside_resources() -> Result<(), Box<dyn std::error::Error>> {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        let root = std::env::temp_dir().join(format!(
+            "omarchy-turzx-output-{}-{nonce}",
+            std::process::id()
+        ));
+        let resources = root.join("resources");
+        let outside = root.join("outside");
+        fs::create_dir_all(&resources)?;
+        fs::create_dir_all(&outside)?;
+        assert!(
+            ensure_output_outside_resources(&resources, &resources.join("preview.png")).is_err()
+        );
+        assert!(ensure_output_outside_resources(&resources, &outside.join("preview.png")).is_ok());
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
 }

@@ -43,28 +43,26 @@ empty at 0 %, uses `floor(fraction * width)` otherwise and fills completely at
 
 Preview rendering is limited to the documented catalogue subset. A missing
 font, image or required field, or an unsupported view, leaves the theme
-unavailable with its validation reason. The renderer rechecks each image against
-its declared size and requires text and graph backgrounds to be 320 × 480. The
-renderer does not fall back to another theme and does not write into the theme
-directory. PNG output is written to a temporary file and renamed; a failed write
-removes the temporary file.
+unavailable with its validation reason. Catalogue validation decodes PNG content,
+and the renderer rechecks each image against its declared size; text and graph
+backgrounds must be 320 × 480. The renderer does not fall back to another theme
+and does not write into the theme directory. The `preview` command refuses an
+output path inside the packaged resources. PNG output is written to a temporary
+file, finished through the encoder, and renamed; a failed write removes the
+temporary file.
 
 ## Reference Comparison
 
 The fixed PNG files in `tests/reference/` are independent inputs. They are never
-regenerated from the renderer under test. `verify` fails on any differing pixel.
-The regression test records the current migration counts:
+regenerated from the renderer under test. `verify` fails on any differing pixel
+and reports the total and how many differences lie outside text boxes. No
+difference is treated as success.
 
-| Theme | Differing | Outside text | RGB565 |
-| --- | ---: | ---: | ---: |
-| `demo` | 5,267 | 0 | 0 |
-| `classic-blue` | 796 | 0 | 0 |
-| `simple-blue` | 7,519 | 0 | 0 |
-
-The reference files were produced with FreeType 2.15.0. The bundled 2.13.2
-toolchain changes glyph antialiasing, and `classic-blue` now draws the corrected
-`MEMORY.VIRTUAL.USED` value. Differences outside text boxes are never accepted,
-and the references are not rewritten from the renderer output.
+The references were produced with FreeType 2.15.0. The bundled 2.13.2 toolchain
+can change glyph antialiasing, and `classic-blue` now draws the corrected
+`MEMORY.VIRTUAL.USED` value. Those findings must be resolved by the reference
+review; they are not recorded as an accepted baseline, and the reference files
+are never rewritten from the renderer output.
 
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.
@@ -77,7 +75,7 @@ every pixel. This check stays in memory; it does not open a device.
 The supported theme subset covers the three accepted layouts:
 
 - a 320 × 480 portrait background;
-- static PNG or JPEG images referenced by `PATH`;
+- static PNG images referenced by `PATH`;
 - static text with local fonts, colours and optional background images;
 - CPU, GPU, memory, disk and date sections with `TEXT` and `GRAPH` views.
 

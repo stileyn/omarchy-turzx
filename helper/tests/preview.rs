@@ -7,49 +7,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use omarchy_turzx::{
     Metrics, compare_frames, encode_rgb565,
     image::{Rgb, RgbImage},
-    render_preview, verify_references, verify_rgb565,
+    render_preview, verify_rgb565,
 };
 
 const THEMES: [&str; 3] = ["demo", "classic-blue", "simple-blue"];
 
 fn resources() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("resources")
-}
-
-fn references() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference")
-}
-
-#[test]
-fn records_known_reference_differences() -> Result<(), Box<dyn std::error::Error>> {
-    // The references were produced with FreeType 2.15.0. The bundled renderer
-    // uses 2.13.2, and classic-blue additionally now draws MEMORY.VIRTUAL.USED.
-    // These are the recorded migration differences; any other change fails.
-    let expected = [
-        ("demo", 5267_usize),
-        ("classic-blue", 796),
-        ("simple-blue", 7519),
-    ];
-    let comparisons = verify_references(&resources(), &references())?;
-    assert_eq!(comparisons.len(), THEMES.len() * 2);
-    for (theme, expected_differences) in expected {
-        let reference = comparisons
-            .iter()
-            .find(|comparison| comparison.label == theme)
-            .ok_or_else(|| format!("missing comparison for {theme}"))?;
-        assert_eq!(reference.differing, expected_differences, "{theme}");
-        assert_eq!(
-            reference.outside_text, 0,
-            "{theme} has structural differences"
-        );
-        let rgb565_label = format!("{theme} (RGB565)");
-        let rgb565 = comparisons
-            .iter()
-            .find(|comparison| comparison.label == rgb565_label)
-            .ok_or_else(|| format!("missing RGB565 comparison for {theme}"))?;
-        assert!(rgb565.is_match(), "{theme} RGB565 differs: {rgb565:?}");
-    }
-    Ok(())
 }
 
 #[test]
@@ -79,6 +43,7 @@ fn saves_png_atomically_and_cleans_temporary_files() -> Result<(), Box<dyn std::
     let target = directory.join("preview.png");
     image.save_png(&target)?;
     assert!(target.is_file());
+    assert_eq!(RgbImage::load_png(&target)?, image);
     assert_no_temporary_files(&directory)?;
 
     let blocked = directory.join("blocked");

@@ -416,7 +416,10 @@ impl RgbImage {
         }
         writer
             .write_image_data(&rgba)
-            .map_err(|error| Error::new(format!("cannot write PNG data: {error}")))
+            .map_err(|error| Error::new(format!("cannot write PNG data: {error}")))?;
+        writer
+            .finish()
+            .map_err(|error| Error::new(format!("cannot finish PNG: {error}")))
     }
 
     /// Loads an 8-bit PNG and drops alpha.
