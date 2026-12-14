@@ -1,5 +1,5 @@
 # Narrow access rule for the single TURZX 3.5" Revision A target.
-# Match the exact USB device and its CDC ACM communication interface before
-# granting the active seat ACL or asking ModemManager to ignore the device.
+# Match the target USB device and its CDC ACM interface, then grant the active
+# seat ACL. Do not grant access to other ttyACM devices.
 SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="5722", ATTR{serial}=="USB35INCHIPSV2", ENV{ID_MM_DEVICE_IGNORE}="1"
-SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5722", ATTRS{serial}=="USB35INCHIPSV2", ATTRS{bInterfaceNumber}=="00", ATTRS{bInterfaceClass}=="02", ATTRS{bInterfaceSubClass}=="02", ATTRS{bInterfaceProtocol}=="01", TAG+="uaccess"
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", ENV{ID_SERIAL_SHORT}=="USB35INCHIPSV2", ENV{ID_USB_INTERFACE_NUM}=="00", ENV{ID_USB_DRIVER}=="cdc_acm", ENV{ID_MODEL}=="UsbMonitor", TAG+="uaccess"

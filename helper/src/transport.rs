@@ -35,6 +35,7 @@ const COMMAND_BITMAP: u8 = 197;
 const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(1);
 const PROGRESS_TIMEOUT: Duration = Duration::from_secs(1);
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(6);
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 const DRAIN_GRACE: Duration = Duration::from_millis(100);
 
 /// A byte link used by the protocol; tests provide an in-memory implementation.
@@ -312,7 +313,8 @@ impl Link for SerialLink {
     }
 
     fn drain(&mut self, deadline: Instant) -> Result<(), Error> {
-        let remaining = deadline.saturating_duration_since(Instant::now());
+        let drain_deadline = min(deadline, Instant::now() + DRAIN_TIMEOUT);
+        let remaining = drain_deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(Error::new("serial output drain timed out"));
         }
@@ -330,7 +332,7 @@ impl Link for SerialLink {
                     nix::sys::termios::FlushArg::TCOFLUSH,
                 );
             },
-            deadline,
+            drain_deadline,
         )
     }
 }
@@ -935,21 +937,18 @@ mod tests {
     }
 
     #[test]
-    fn drain_timeout_does_not_wait_for_a_hung_worker() {
+    fn tcdrain_stops_after_one_second_even_with_a_hung_worker() {
         let (sender, receiver) = mpsc::channel();
         let worker = thread::spawn(move || {
             thread::sleep(Duration::from_secs(2));
             let _ = sender.send(Ok(()));
         });
         let started = Instant::now();
-        let result = wait_for_drain(
-            &receiver,
-            worker,
-            || {},
-            Instant::now() + Duration::from_millis(20),
-        );
+        let result = wait_for_drain(&receiver, worker, || {}, Instant::now() + DRAIN_TIMEOUT);
+        let elapsed = started.elapsed();
         assert!(result.is_err());
-        assert!(started.elapsed() < Duration::from_millis(500));
+        assert!(elapsed >= Duration::from_secs(1), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
     }
 
     #[test]

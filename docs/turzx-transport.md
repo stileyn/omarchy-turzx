@@ -47,8 +47,8 @@ tty device number read from sysfs; a replacement between discovery and open is
 rejected without reconfiguring the wrong device. Immediately after opening and
 before applying terminal settings, the helper also re-reads all D1 sysfs fields
 for that tty and compares the full USB identity with the discovery result before
-sending HELLO. A third-party process that
-already holds a descriptor is reported as busy if it prevents the open.
+sending HELLO. A third-party process that already holds a descriptor is
+reported as busy if it prevents the open.
 
 The repository ships a narrow udev rule for the target only:
 
@@ -56,24 +56,37 @@ The repository ships a narrow udev rule for the target only:
 packaging/udev/70-omarchy-turzx.rules
 ```
 
-It matches the USB device by vendor, product and serial, and the tty by
-interface `00` with CDC class `02`, subclass `02` and protocol `01`. The
-ModemManager ignore flag is set on that USB device only. It uses
-`TAG+="uaccess"` instead of world-writable permissions, so the active local
-user receives the ACL. Do not change group membership or permissions of other
-serial ports.
+The USB rule matches the device itself by `ATTR` vendor, product and serial
+and sets `ID_MM_DEVICE_IGNORE` only on that device. The tty rule uses the
+tty's own udev identity properties `ID_SERIAL_SHORT`, `ID_USB_INTERFACE_NUM`,
+`ID_USB_DRIVER` and `ID_MODEL`, so its conditions are not assembled from
+different parents. It adds `TAG+="uaccess"` instead of world-writable
+permissions, so the active local user receives the ACL. Do not change group
+membership or permissions of other serial ports.
 
 Administrator installation and rollback are separate actions:
 
+First check the rule against the real sysfs without installing it. The target
+must gain `uaccess`; a control tty must not:
+
 ```sh
-sudo udevadm verify packaging/udev/70-omarchy-turzx.rules
+udevadm test -D packaging/udev /sys/class/tty/ttyACM0
+udevadm test -D packaging/udev /sys/class/tty/ttyS0
+udevadm verify packaging/udev/70-omarchy-turzx.rules
+```
+
+Then install the rule and trigger only the selected target path, not the whole
+tty subsystem:
+
+```sh
 sudo install -m 0644 packaging/udev/70-omarchy-turzx.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
-sudo udevadm trigger --subsystem-match=tty
+sudo udevadm trigger --action=add /sys/class/tty/ttyACM0
 ```
 
 Rollback removes `/etc/udev/rules.d/70-omarchy-turzx.rules`, reloads udev and
-triggers the tty subsystem again. The helper never asks the shell for
+triggers the same target path with `--action=change`. Replace `ttyACM0` with
+the currently selected name if it changed. The helper never asks the shell for
 privileges.
 
 ## Serial Protocol
@@ -109,9 +122,10 @@ little-endian, sent after a rectangle header in chunks of `panel_width * 8`
 bytes. The header and payload are written separately, and short writes are
 completed or fail explicitly. A frame has a six-second operation deadline and
 aborts after one second without write progress. Completion waits for `tcdrain`
-under the same deadline. On expiry the output queue is flushed, the worker gets
-a 100 ms grace period and the call returns without waiting indefinitely for a
-hung worker. The worker shares the opened descriptor instead of duplicating it.
+under a one-second drain deadline. On expiry the output queue is flushed, the
+worker gets a 100 ms grace period and the call returns without waiting
+indefinitely for a hung worker. The worker shares the opened descriptor instead
+of duplicating it.
 Read operations require the first byte within one second.
 
 ## Control Image and Limits
@@ -125,7 +139,7 @@ opening it. No sensor polling, profile, QML or package installation is included.
 The simulator and pseudo-terminal tests cover selection, delayed and stale
 HELLO responses, unknown responses, kernel exclusivity, a wrong descriptor
 before configuration, explicit 8N1, invalid brightness before writes, the
-six-second frame deadline, one-second progress, bounded draining with a hung
+six-second frame deadline, one-second progress, one-second draining with a hung
 worker, RGB565 bytes, single-application rotation, post-open USB identity
 changes, two consecutive runs after success, port release after a HELLO error or
 timeout, and the narrow udev match. A physical
