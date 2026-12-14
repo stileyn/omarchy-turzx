@@ -55,7 +55,9 @@ impl Catalog {
             title: OMARCHY_TITLE.to_owned(),
             directory: String::new(),
             built_in: true,
-            summary: Ok(built_in_summary()),
+            summary: fonts
+                .get("RobotoMono-Regular.ttf")
+                .map(|_| built_in_summary()),
         });
 
         for item in manifest.themes {

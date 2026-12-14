@@ -100,8 +100,9 @@ a 2×2 grid in landscape 480 × 320. Rotations 0° and 180° use portrait;
 90° and 270° are rejected instead of being cropped. The layout is generated
 from the palette, so no raster background is read or overwritten.
 
-The built-in font is resolved through the pinned `FontIndex`; a missing or
-modified `RobotoMono-Regular.ttf` fails the preview with its checksum reason.
+The built-in font is resolved through the pinned `FontIndex`; a missing,
+modified or substituted `RobotoMono-Regular.ttf` fails both the catalogue entry
+and the preview with its checksum reason.
 
 Palette modes:
 

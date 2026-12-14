@@ -67,7 +67,9 @@ the portrait layout, rotations 90° and 270° use the landscape layout. No
 element is clipped at any angle.
 
 Portrait catalogue themes accept only 0° and 180°; 90° and 270° are rejected
-instead of being cropped. The built-in theme accepts all four angles.
+instead of being cropped. The built-in theme accepts all four angles. Its
+catalogue entry is valid only when the pinned font passes the FontIndex
+checksum check.
 
 The original palette is fixed. The manual palette accepts `#RRGGBB` values and
 is rejected for an invalid colour or text/background contrast below 4.5:1 after

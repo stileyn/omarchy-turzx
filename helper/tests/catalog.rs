@@ -181,6 +181,28 @@ fn accepts_the_built_in_and_three_bundled_themes() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn rejects_a_built_in_theme_with_a_different_valid_font() -> Result<(), Box<dyn std::error::Error>>
+{
+    let directory = copy_resources()?;
+    fs::copy(
+        resources(&directory).join("fonts/jetbrains-mono/JetBrainsMono-Bold.ttf"),
+        resources(&directory).join("fonts/RobotoMono-Regular.ttf"),
+    )?;
+    let catalog = Catalog::load(&resources(&directory))?;
+    let entry = catalog
+        .entries()
+        .iter()
+        .find(|entry| entry.id() == "omarchy")
+        .ok_or("built-in entry is missing")?;
+    assert!(entry.is_built_in());
+    match entry.summary() {
+        Ok(_) => panic!("built-in theme accepted a substituted font"),
+        Err(error) => assert!(error.reason().contains("checksum mismatch")),
+    }
+    Ok(())
+}
+
+#[test]
 fn rejects_a_wrong_value_type() -> Result<(), Box<dyn std::error::Error>> {
     let directory = copy_resources()?;
     replace_theme(&directory, "X: 104", "X: not-a-number")?;

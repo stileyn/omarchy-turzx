@@ -353,3 +353,97 @@ pub(crate) fn rotate_rect_180(rect: Rect, width: u32, height: u32) -> Rect {
         rect.height,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn metrics_with(value: f64) -> Metrics {
+        let mut metrics = Metrics::demo();
+        metrics.cpu_percent = value;
+        metrics.gpu_percent = value;
+        metrics.memory_percent = value;
+        metrics.disk_percent = value;
+        metrics
+    }
+
+    fn bar_rect(rotation: Rotation, index: usize) -> Rect {
+        let (width, height) = rotation.dimensions();
+        let cells = layout_cells(width, height);
+        let Some(cell) = cells.get(index) else {
+            panic!("missing layout cell");
+        };
+        Rect::new(cell.x, cell.y + cell.height - 22, cell.width, 14)
+    }
+
+    #[test]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "test values are bounded percentages and cell widths"
+    )]
+    fn bars_match_0_9_and_100_percent_in_both_orientations()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let font =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/fonts/RobotoMono-Regular.ttf");
+        for rotation in [Rotation::Deg0, Rotation::Deg90] {
+            for value in [0.0, 9.0, 100.0] {
+                let metrics = metrics_with(value);
+                let (frame, _) = render(&metrics, rotation, original_palette(), &font)?;
+                for index in 0..4 {
+                    let bar = bar_rect(rotation, index);
+                    let filled = ((value / 100.0) * f64::from(bar.width)).floor() as i32;
+                    if filled == 0 {
+                        assert_eq!(
+                            frame.pixel(bar.x, bar.y),
+                            Some(original_palette().background)
+                        );
+                    } else {
+                        assert_eq!(frame.pixel(bar.x, bar.y), Some(original_palette().accent));
+                        assert_eq!(
+                            frame.pixel(bar.x + filled - 1, bar.y),
+                            Some(original_palette().accent)
+                        );
+                    }
+                    if filled < bar.width {
+                        assert_eq!(
+                            frame.pixel(bar.x + filled, bar.y),
+                            Some(original_palette().background)
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn missing_gpu_clears_only_the_gpu_bar_in_both_orientations()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let font =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/fonts/RobotoMono-Regular.ttf");
+        let mut metrics = Metrics::demo();
+        metrics.gpu_available = false;
+        for rotation in [Rotation::Deg0, Rotation::Deg90] {
+            let (frame, _) = render(&metrics, rotation, original_palette(), &font)?;
+            let gpu = bar_rect(rotation, 1);
+            for x in gpu.x..gpu.right() {
+                assert_eq!(frame.pixel(x, gpu.y), Some(original_palette().background));
+            }
+            let cpu = bar_rect(rotation, 0);
+            assert_eq!(frame.pixel(cpu.x, cpu.y), Some(original_palette().accent));
+            let (width, height) = rotation.dimensions();
+            let cells = layout_cells(width, height);
+            let Some(cell) = cells.get(1) else {
+                panic!("missing GPU cell");
+            };
+            let text_pixels = (cell.x + cell.width / 2..cell.right())
+                .filter(|&x| {
+                    (cell.y..cell.y + 40)
+                        .any(|y| frame.pixel(x, y) == Some(original_palette().text))
+                })
+                .count();
+            assert!(text_pixels > 0, "missing GPU value is not drawn");
+        }
+        Ok(())
+    }
+}
