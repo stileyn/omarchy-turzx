@@ -33,7 +33,9 @@ after its directory is added to the packaged resources and listed in
 absolute paths, path traversal and symbolic links are rejected.
 
 See [helper/README.md](helper/README.md) for the resource contract, error
-examples, library choice and verification commands.
+examples, library choice and verification commands. Device selection, Rev A
+transport, access rules and the control image are described in
+[docs/turzx-transport.md](docs/turzx-transport.md).
 
 ## Theme Preview
 
