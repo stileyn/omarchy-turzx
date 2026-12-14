@@ -80,13 +80,28 @@ These are approved frames, not replacements for the independent reference
 PNGs. The original references remain the migration inputs and are never
 rewritten from the renderer output.
 
+The architect visually approved the four current Omarchy frames at revision
+`8d8ff77c3b411c93403a4398464ea00dc75daa0b`. Their decoded RGB hashes are
+pinned in the same regression test:
+
+| Rotation | SHA-256 |
+| --- | --- |
+| 0° | `cf3aa0b72f2de2d045fbe3e0c6e720cb22943c3f5e0d91809d81d8a7e154b495` |
+| 90° | `820e61ed0ca2d0d1e8f8a6bed8c4fce3ab9fc81c617ee1ba4a45b605eea0348b` |
+| 180° | `9dc6641c6a15463cc7a274f858a5ef815df7fdb53ec33fed68c9ef0fb65dcdaa` |
+| 270° | `a59df2847c7ab8e0dd3703ad1f9b957bdadfef492dddfcae7e5bb485dd5cacee` |
+
 ## Omarchy Theme
 
 `omarchy` is a built-in catalogue entry, not a theme directory. It uses the
 same frozen metrics as the preview and draws four rows in portrait 320 × 480 or
 a 2×2 grid in landscape 480 × 320. Rotations 0° and 180° use portrait;
-90° and 270° use landscape. The layout is generated from the palette, so no
-raster background is read or overwritten.
+90° and 270° use landscape. Portrait catalogue themes accept only 0° and 180°;
+90° and 270° are rejected instead of being cropped. The layout is generated
+from the palette, so no raster background is read or overwritten.
+
+The built-in font is resolved through the pinned `FontIndex`; a missing or
+modified `RobotoMono-Regular.ttf` fails the preview with its checksum reason.
 
 Palette modes:
 

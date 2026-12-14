@@ -8,7 +8,8 @@ use omarchy_turzx::omarchy::{
     Rotation, manual_palette, original_palette, parse_hex, system_palette,
 };
 use omarchy_turzx::{
-    Catalog, Comparison, Metrics, preview::render_omarchy, render_preview, verify_references,
+    Catalog, Comparison, Metrics, preview::render_omarchy, render_preview_with_rotation,
+    verify_references,
 };
 
 fn main() -> ExitCode {
@@ -86,12 +87,18 @@ fn run_preview(arguments: impl Iterator<Item = String>) -> Result<ExitCode, Stri
     let mut resources = None;
     let mut theme = None;
     let mut output = None;
+    let mut rotation = 0_i32;
     let mut arguments = arguments;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--resources" => resources = Some(next_value(&mut arguments, "--resources")?),
             "--theme" => theme = Some(next_value(&mut arguments, "--theme")?),
             "--output" => output = Some(next_value(&mut arguments, "--output")?),
+            "--rotation" => {
+                rotation = next_value(&mut arguments, "--rotation")?
+                    .parse()
+                    .map_err(|_| "rotation must be an integer".to_owned())?;
+            }
             _ => return Err(format!("unknown option: {argument}")),
         }
     }
@@ -99,8 +106,9 @@ fn run_preview(arguments: impl Iterator<Item = String>) -> Result<ExitCode, Stri
     let theme = theme.ok_or_else(|| "--theme is required".to_owned())?;
     let output = PathBuf::from(output.ok_or_else(|| "--output is required".to_owned())?);
     ensure_output_outside_resources(&resources, &output)?;
-    let preview =
-        render_preview(&resources, &theme, &Metrics::demo()).map_err(|error| error.to_string())?;
+    let rotation = Rotation::parse(rotation).map_err(|error| error.to_string())?;
+    let preview = render_preview_with_rotation(&resources, &theme, &Metrics::demo(), rotation)
+        .map_err(|error| error.to_string())?;
     preview
         .image
         .save_png(&output)

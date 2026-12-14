@@ -343,7 +343,7 @@ fn draw_cell(
     Ok(())
 }
 
-fn rotate_rect_180(rect: Rect, width: u32, height: u32) -> Rect {
+pub(crate) fn rotate_rect_180(rect: Rect, width: u32, height: u32) -> Rect {
     let width = i32::try_from(width).unwrap_or(0);
     let height = i32::try_from(height).unwrap_or(0);
     Rect::new(

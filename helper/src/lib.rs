@@ -22,7 +22,7 @@ pub use catalog::{Catalog, CatalogEntry};
 pub use error::Error;
 pub use layout::{Metrics, Preview};
 pub use preview::{
-    Comparison, compare_frames, decode_rgb565, encode_rgb565, render_preview, verify_references,
-    verify_rgb565,
+    Comparison, compare_frames, decode_rgb565, encode_rgb565, render_preview,
+    render_preview_with_rotation, verify_references, verify_rgb565,
 };
 pub use theme::ThemeSummary;

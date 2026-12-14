@@ -8,7 +8,8 @@ use omarchy_turzx::{
     Metrics, compare_frames, encode_rgb565,
     image::{Rgb, RgbImage},
     layout::Metric,
-    render_preview, verify_rgb565,
+    omarchy::Rotation,
+    render_preview, render_preview_with_rotation, verify_rgb565,
 };
 use sha2::{Digest, Sha256};
 
@@ -165,6 +166,30 @@ fn renders_edge_values_and_missing_gpu() -> Result<(), Box<dyn std::error::Error
             assert_eq!(preview.image.height(), 480, "{theme} {name}");
             assert_ne!(preview.image, base.image, "{theme} {name} did not change");
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn portrait_themes_rotate_180_and_reject_landscape() -> Result<(), Box<dyn std::error::Error>> {
+    let rotated =
+        render_preview_with_rotation(&resources(), "demo", &Metrics::demo(), Rotation::Deg180)?;
+    assert_eq!(rotated.image.width(), 320);
+    assert_eq!(rotated.image.height(), 480);
+    for text_box in &rotated.text_boxes {
+        assert!(text_box.x >= 0 && text_box.y >= 0);
+        assert!(text_box.right() <= 320 && text_box.bottom() <= 480);
+    }
+    for rotation in [Rotation::Deg90, Rotation::Deg270] {
+        assert!(
+            render_preview_with_rotation(&resources(), "demo", &Metrics::demo(), rotation).is_err()
+        );
+    }
+    for rotation in [Rotation::Deg90, Rotation::Deg270] {
+        let omarchy =
+            render_preview_with_rotation(&resources(), "omarchy", &Metrics::demo(), rotation)?;
+        assert_eq!(omarchy.image.width(), 480);
+        assert_eq!(omarchy.image.height(), 320);
     }
     Ok(())
 }
