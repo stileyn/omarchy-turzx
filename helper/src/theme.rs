@@ -1018,6 +1018,15 @@ fn build_render_items(
                 items,
             )?;
             add_text_raw(
+                view.used.as_ref(),
+                ReadingMetric::MemoryUsed,
+                interval,
+                5,
+                theme_dir,
+                fonts_root,
+                items,
+            )?;
+            add_text_raw(
                 view.percent_text.as_ref(),
                 ReadingMetric::MemoryPercent,
                 interval,
@@ -1243,5 +1252,27 @@ fn parse_rgb(value: Option<&str>, fallback: Rgb) -> Result<Rgb, Error> {
             Ok(Rgb::new(r, g, b))
         }
         None => Ok(fallback),
+    }
+}
+
+#[cfg(test)]
+mod render_tests {
+    use super::*;
+
+    #[test]
+    fn includes_virtual_memory_used_text() -> Result<(), Error> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let theme = load_render_theme(
+            &root.join("resources/themes/3.5inchTheme2"),
+            &root.join("resources/fonts"),
+        )?;
+        assert!(theme.items.iter().any(|item| matches!(
+            item,
+            RenderItem::Text {
+                metric: ReadingMetric::MemoryUsed,
+                ..
+            }
+        )));
+        Ok(())
     }
 }

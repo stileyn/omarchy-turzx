@@ -2,9 +2,10 @@
 
 //! RGB frame storage, PNG I/O and rectangle operations for previews.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufReader, BufWriter};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::error::Error;
 
@@ -374,12 +375,33 @@ impl RgbImage {
         Ok(output)
     }
 
-    /// Writes the frame as an RGBA PNG.
+    /// Writes the frame as an RGBA PNG through a temporary file and rename.
     ///
     /// # Errors
     ///
-    /// Returns an error when the file cannot be created or encoded.
+    /// Returns an error when the file cannot be created, encoded or renamed.
+    /// A failed write removes its temporary file.
     pub fn save_png(&self, path: &Path) -> Result<(), Error> {
+        let Some(file_name) = path.file_name() else {
+            return Err(Error::new("PNG output path has no file name"));
+        };
+        let file_name = file_name.to_string_lossy();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        let temporary =
+            path.with_file_name(format!(".{file_name}.{}.{nonce}.tmp", std::process::id()));
+        let result = self.write_png(&temporary).and_then(|()| {
+            fs::rename(&temporary, path)
+                .map_err(|error| Error::new(format!("cannot replace PNG: {error}")))
+        });
+        if result.is_err() {
+            let _ = fs::remove_file(&temporary);
+        }
+        result
+    }
+
+    fn write_png(&self, path: &Path) -> Result<(), Error> {
         let file = File::create(path)
             .map_err(|error| Error::new(format!("cannot create PNG: {error}")))?;
         let mut encoder = png::Encoder::new(BufWriter::new(file), self.width, self.height);

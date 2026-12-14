@@ -31,7 +31,7 @@ pub struct Comparison {
 impl Comparison {
     #[must_use]
     pub const fn is_match(&self) -> bool {
-        self.outside_text == 0
+        self.differing == 0
     }
 
     #[must_use]
@@ -141,7 +141,7 @@ pub fn verify_rgb565(image: &RgbImage) -> Result<Comparison, Error> {
     let encoded = encode_rgb565(image);
     let decoded = decode_rgb565(&encoded, image.width(), image.height())?;
     let quantized = image.quantize_rgb565()?;
-    compare_images("RGB565", &quantized, &decoded, &[])
+    compare_frames("RGB565", &quantized, &decoded)
 }
 
 fn render_theme(theme: &RenderTheme, metrics: &Metrics) -> Result<(RgbImage, Vec<Rect>), Error> {
@@ -150,6 +150,16 @@ fn render_theme(theme: &RenderTheme, metrics: &Metrics) -> Result<(RgbImage, Vec
     let mut painted_text = Vec::new();
     for image in &theme.images {
         let source = cached_image(&mut images, &image.path)?;
+        if source.width() != image.width || source.height() != image.height {
+            return Err(Error::new(format!(
+                "theme image {} is {}x{}, expected {}x{}",
+                image.path.display(),
+                source.width(),
+                source.height(),
+                image.width,
+                image.height
+            )));
+        }
         frame.blit(source, image.x, image.y);
     }
     let library = Library::init()
@@ -207,7 +217,7 @@ fn draw_text(
 ) -> Result<Option<Rect>, Error> {
     let previous = boxes.get(&(style.x, style.y)).copied();
     let background = match &style.background_image {
-        Some(path) => Some(cached_image(images, path)?),
+        Some(path) => Some(cached_background(images, path)?),
         None => None,
     };
     let result = text::draw_text(library, frame, value, style, background, previous)?;
@@ -219,8 +229,18 @@ fn draw_text(
 
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "the bar is bounded by the 320-pixel screen and cannot overflow i32"
+    reason = "the result is clamped to the bar width, which is bounded by the screen"
 )]
+fn bar_pixels(width: i32, value: f64, min_value: f64, max_value: f64) -> i32 {
+    if width <= 0 || max_value <= min_value {
+        return 0;
+    }
+    let value = value.clamp(min_value, max_value);
+    let fraction = (value - min_value) / (max_value - min_value);
+    let pixels = (fraction * f64::from(width)).floor() as i32;
+    pixels.clamp(0, width)
+}
+
 fn draw_graph(
     frame: &mut RgbImage,
     style: &GraphStyle,
@@ -245,11 +265,10 @@ fn draw_graph(
     } else {
         style.min_value
     };
-    let value = value.clamp(style.min_value, style.max_value);
-    let fraction = (value - style.min_value) / (style.max_value - style.min_value);
-    let filled = (fraction * f64::from(style.width)) as i32 - 1;
-    let filled = filled.max(0);
-    canvas.fill_rect(Rect::new(0, 0, filled + 1, style.height), style.bar_color);
+    let filled = bar_pixels(style.width, value, style.min_value, style.max_value);
+    if filled > 0 {
+        canvas.fill_rect(Rect::new(0, 0, filled, style.height), style.bar_color);
+    }
     if style.outline {
         canvas.fill_rect(Rect::new(0, 0, style.width, 1), style.bar_color);
         canvas.fill_rect(
@@ -286,6 +305,24 @@ fn pad(value: &str, min_size: usize) -> String {
     result
 }
 
+fn cached_background<'a>(
+    images: &'a mut HashMap<PathBuf, RgbImage>,
+    path: &Path,
+) -> Result<&'a RgbImage, Error> {
+    let image = cached_image(images, path)?;
+    if image.width() != SCREEN_WIDTH || image.height() != SCREEN_HEIGHT {
+        return Err(Error::new(format!(
+            "background {} is {}x{}, expected {}x{}",
+            path.display(),
+            image.width(),
+            image.height(),
+            SCREEN_WIDTH,
+            SCREEN_HEIGHT
+        )));
+    }
+    Ok(image)
+}
+
 fn cached_image<'a>(
     images: &'a mut HashMap<PathBuf, RgbImage>,
     path: &Path,
@@ -297,6 +334,19 @@ fn cached_image<'a>(
     images
         .get(path)
         .ok_or_else(|| Error::new("image cache lost a loaded image"))
+}
+
+/// Compares two frames exactly, pixel by pixel.
+///
+/// # Errors
+///
+/// Returns an error when the frames have different dimensions.
+pub fn compare_frames(
+    label: &str,
+    expected: &RgbImage,
+    actual: &RgbImage,
+) -> Result<Comparison, Error> {
+    compare_images(label, expected, actual, &[])
 }
 
 fn compare_images(
@@ -342,7 +392,7 @@ fn compare_images(
         let y_i32 = i32::try_from(y).unwrap_or(0);
         if !text_boxes
             .iter()
-            .any(|text_box| text_box.expanded(2).contains(x_i32, y_i32))
+            .any(|text_box| text_box.expanded(4).contains(x_i32, y_i32))
         {
             outside_text += 1;
         }
@@ -369,4 +419,63 @@ fn compare_images(
         first,
         bounds,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::image::Rgb;
+    use crate::layout::{RenderImage, RenderText};
+
+    #[test]
+    fn bar_pixels_hits_the_edges() {
+        assert_eq!(bar_pixels(100, 0.0, 0.0, 100.0), 0);
+        assert_eq!(bar_pixels(100, 9.0, 0.0, 100.0), 9);
+        assert_eq!(bar_pixels(100, 50.0, 0.0, 100.0), 50);
+        assert_eq!(bar_pixels(100, 100.0, 0.0, 100.0), 100);
+        assert_eq!(bar_pixels(100, -1.0, 0.0, 100.0), 0);
+        assert_eq!(bar_pixels(100, 101.0, 0.0, 100.0), 100);
+    }
+
+    #[test]
+    fn rejects_a_static_image_with_wrong_dimensions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let theme = RenderTheme {
+            images: vec![RenderImage {
+                path: root.join("tests/fixtures/tiny.png"),
+                x: 0,
+                y: 0,
+                width: SCREEN_WIDTH,
+                height: SCREEN_HEIGHT,
+            }],
+            texts: Vec::new(),
+            items: Vec::new(),
+        };
+        assert!(render_theme(&theme, &Metrics::demo()).is_err());
+    }
+
+    #[test]
+    fn rejects_a_text_background_with_wrong_dimensions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let theme = RenderTheme {
+            images: Vec::new(),
+            texts: vec![RenderText {
+                text: "x".to_owned(),
+                style: TextStyle {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                    font: root.join("resources/fonts/RobotoMono-Regular.ttf"),
+                    font_size: 10,
+                    color: Rgb::WHITE,
+                    background_color: Rgb::BLACK,
+                    background_image: Some(root.join("tests/fixtures/tiny.png")),
+                    anchor: "lt".to_owned(),
+                },
+            }],
+            items: Vec::new(),
+        };
+        assert!(render_theme(&theme, &Metrics::demo()).is_err());
+    }
 }

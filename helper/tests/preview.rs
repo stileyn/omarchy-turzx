@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use omarchy_turzx::{Metrics, encode_rgb565, render_preview, verify_references, verify_rgb565};
+use omarchy_turzx::{
+    Metrics, compare_frames, encode_rgb565,
+    image::{Rgb, RgbImage},
+    render_preview, verify_references, verify_rgb565,
+};
 
 const THEMES: [&str; 3] = ["demo", "classic-blue", "simple-blue"];
 
@@ -15,19 +21,82 @@ fn references() -> PathBuf {
 }
 
 #[test]
-fn renders_every_reference_without_structural_differences() -> Result<(), Box<dyn std::error::Error>>
-{
+fn records_known_reference_differences() -> Result<(), Box<dyn std::error::Error>> {
+    // The references were produced with FreeType 2.15.0. The bundled renderer
+    // uses 2.13.2, and classic-blue additionally now draws MEMORY.VIRTUAL.USED.
+    // These are the recorded migration differences; any other change fails.
+    let expected = [
+        ("demo", 5267_usize),
+        ("classic-blue", 796),
+        ("simple-blue", 7519),
+    ];
     let comparisons = verify_references(&resources(), &references())?;
     assert_eq!(comparisons.len(), THEMES.len() * 2);
-    for comparison in &comparisons {
+    for (theme, expected_differences) in expected {
+        let reference = comparisons
+            .iter()
+            .find(|comparison| comparison.label == theme)
+            .ok_or_else(|| format!("missing comparison for {theme}"))?;
+        assert_eq!(reference.differing, expected_differences, "{theme}");
+        assert_eq!(
+            reference.outside_text, 0,
+            "{theme} has structural differences"
+        );
+        let rgb565_label = format!("{theme} (RGB565)");
+        let rgb565 = comparisons
+            .iter()
+            .find(|comparison| comparison.label == rgb565_label)
+            .ok_or_else(|| format!("missing RGB565 comparison for {theme}"))?;
+        assert!(rgb565.is_match(), "{theme} RGB565 differs: {rgb565:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn exact_comparison_detects_one_changed_pixel() -> Result<(), Box<dyn std::error::Error>> {
+    let expected = RgbImage::new(2, 2, Rgb::BLACK)?;
+    let mut actual = expected.clone();
+    actual.set_pixel(1, 0, Rgb::WHITE);
+    let comparison = compare_frames("one-pixel", &expected, &actual)?;
+    assert_eq!(comparison.differing, 1);
+    assert_eq!(comparison.outside_text, 1);
+    assert_eq!(comparison.first, Some((1, 0)));
+    assert!(!comparison.is_match());
+    Ok(())
+}
+
+#[test]
+fn saves_png_atomically_and_cleans_temporary_files() -> Result<(), Box<dyn std::error::Error>> {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let directory = std::env::temp_dir().join(format!(
+        "omarchy-turzx-image-{}-{nonce}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&directory)?;
+    let image = RgbImage::new(2, 2, Rgb::WHITE)?;
+    let target = directory.join("preview.png");
+    image.save_png(&target)?;
+    assert!(target.is_file());
+    assert_no_temporary_files(&directory)?;
+
+    let blocked = directory.join("blocked");
+    fs::create_dir(&blocked)?;
+    assert!(image.save_png(&blocked).is_err());
+    assert_no_temporary_files(&directory)?;
+
+    fs::remove_dir_all(directory)?;
+    Ok(())
+}
+
+fn assert_no_temporary_files(directory: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    for entry in fs::read_dir(directory)? {
+        let name = entry?.file_name();
         assert!(
-            comparison.is_match(),
-            "{} differs: {} pixels, {} outside text, first {:?}, bounds {:?}",
-            comparison.label,
-            comparison.differing,
-            comparison.outside_text,
-            comparison.first,
-            comparison.bounds
+            !name.to_string_lossy().ends_with(".tmp"),
+            "temporary file remained: {}",
+            name.to_string_lossy()
         );
     }
     Ok(())

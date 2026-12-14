@@ -37,20 +37,34 @@ uses the packaged font, size, colour, anchor and optional background image.
 Percentages use integer rounding; temperatures use whole degrees; frequency uses
 two decimals in GHz; memory uses MiB; disk uses decimal gigabytes. An
 unavailable metric renders `--` without a unit instead of reusing stale data.
+`MEMORY.VIRTUAL.USED` is drawn when the theme enables it. A progress bar is
+empty at 0 %, uses `floor(fraction * width)` otherwise and fills completely at
+100 %.
 
 Preview rendering is limited to the documented catalogue subset. A missing
 font, image or required field, or an unsupported view, leaves the theme
-unavailable with its validation reason. The renderer does not fall back to
-another theme and does not write into the theme directory.
+unavailable with its validation reason. The renderer rechecks each image against
+its declared size and requires text and graph backgrounds to be 320 × 480. The
+renderer does not fall back to another theme and does not write into the theme
+directory. PNG output is written to a temporary file and renamed; a failed write
+removes the temporary file.
 
 ## Reference Comparison
 
 The fixed PNG files in `tests/reference/` are independent inputs. They are never
-regenerated from the renderer under test. A test decodes both images and reports
-the total number of differing pixels and how many lie outside a text box,
-including two pixels of rasterization bleed. Layout, background, graph and
-colour differences must be zero. Glyph antialiasing inside text boxes can differ
-from the reference toolchain; the count and area are reported separately.
+regenerated from the renderer under test. `verify` fails on any differing pixel.
+The regression test records the current migration counts:
+
+| Theme | Differing | Outside text | RGB565 |
+| --- | ---: | ---: | ---: |
+| `demo` | 5,267 | 0 | 0 |
+| `classic-blue` | 796 | 0 | 0 |
+| `simple-blue` | 7,519 | 0 | 0 |
+
+The reference files were produced with FreeType 2.15.0. The bundled 2.13.2
+toolchain changes glyph antialiasing, and `classic-blue` now draws the corrected
+`MEMORY.VIRTUAL.USED` value. Differences outside text boxes are never accepted,
+and the references are not rewritten from the renderer output.
 
 The preview frame is then quantized exactly as the Rev A RGB565 stream does
 (`R` and `B` keep five bits, `G` keeps six) and encoded as little-endian pairs.

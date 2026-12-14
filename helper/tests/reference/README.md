@@ -16,9 +16,10 @@ regenerate them from the code under test. If a renderer differs, record the
 area, the number of differing pixels and the cause before changing either the
 renderer or the reference.
 
-`verify` reports the total differing pixels and how many fall outside a text
-box, including two pixels of rasterization bleed. Differences outside text are
-structural and must be zero. The references were produced with FreeType 2.15.0;
-the bundled 2.13.2 renderer can change glyph antialiasing inside text boxes. That
-difference is reported separately and the reference is never rewritten from the
-renderer output.
+`verify` fails on any differing pixel. The regression baseline is 5,267
+differences for `demo`, 796 for `classic-blue` and 7,519 for `simple-blue`, all
+outside text boxes at zero; RGB565 differences are zero for all three. The
+references were produced with FreeType 2.15.0. The bundled 2.13.2 renderer changes
+glyph antialiasing, and `classic-blue` now draws the corrected
+`MEMORY.VIRTUAL.USED` value. Structural differences outside text remain
+unacceptable, and the reference is never rewritten from the renderer output.
