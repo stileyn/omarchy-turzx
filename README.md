@@ -3,10 +3,11 @@
 Omarchy TURZX will let you preview and apply dashboard themes to a
 3.5-inch TURZX USB display from the Omarchy bar.
 
-**Status** — The plugin is in the design stage. No installable release is
-available. This change introduces a Rust helper that validates the packaged
-theme catalogue and renders deterministic previews without opening the display.
-The Omarchy widget, serial transport and physical testing remain future work.
+**Status** — The plugin is in the implementation stage. No installable release
+is available. The Rust helper validates the packaged theme catalogue, renders
+deterministic previews and can send one control frame to a detected TURZX over
+the Revision A serial protocol. The Omarchy widget, continuous metrics and
+physical acceptance remain future work.
 
 ## Theme Catalogue
 
@@ -22,10 +23,11 @@ portrait themes from the controller:
 
 For every catalogue entry the helper checks the theme YAML, image headers,
 font files, colours and geometry. A broken theme stays visible with its reason
-while the remaining themes stay usable. The helper reads only local files from
-the packaged resource roots; it does not scan neighbouring directories, read
-controller environment variables, open a serial port, read sensors or use the
-network.
+while the remaining themes stay usable. The catalogue and preview paths read
+only local files from the packaged resource roots; they do not scan
+neighbouring directories, read controller environment variables, open a serial
+port, read sensors or use the network. The separate `push` command opens the
+serial port only after device and session validation.
 
 The catalogue is data, not a plugin registry. A theme becomes available only
 after its directory is added to the packaged resources and listed in
@@ -82,13 +84,21 @@ raster background, and palette changes never rewrite packaged resources.
 
 ## Hardware
 
-The first target is a 320 × 480 TURZX Rev A display with USB ID `1a86:5722`.
-The USB ID alone does not establish compatibility. Physical testing is still
-pending.
+The first target is a 320 × 480 TURZX Rev A display with USB ID `1a86:5722`,
+USB serial `USB35INCHIPSV2`, product `UsbMonitor`, CDC ACM interface `00` and
+driver `cdc_acm`. The USB ID alone does not establish compatibility. Detection
+also requires an active local session, the exact sysfs identity and a single
+match. Physical testing is still pending.
 
 The display uses its USB CDC serial interface. The Omarchy interface stays in
-QML and talks to one user process over stdin and stdout. The helper renders
-frames and owns the serial port in later milestones.
+QML and talks to one user process over stdin and stdout. The `push` command
+owns the port for one control frame, applies 115200 8N1 with RTS/CTS, and keeps
+the tty exclusive until the link is dropped. A narrow udev rule in
+`packaging/udev/70-omarchy-turzx.rules` grants the active seat access only to
+the target USB device and interface; installation requires administrator
+action. See [docs/turzx-transport.md](docs/turzx-transport.md) for the full
+device and access contract. Continuous updates and the widget remain future
+work.
 
 ## Contributing
 

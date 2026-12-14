@@ -35,6 +35,7 @@ const COMMAND_BITMAP: u8 = 197;
 const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(1);
 const PROGRESS_TIMEOUT: Duration = Duration::from_secs(1);
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(6);
+const DRAIN_GRACE: Duration = Duration::from_millis(100);
 
 /// A byte link used by the protocol; tests provide an in-memory implementation.
 pub trait Link {
@@ -320,23 +321,49 @@ impl Link for SerialLink {
         let worker = thread::spawn(move || {
             let _ = sender.send(nix::sys::termios::tcdrain(locked.as_ref().as_fd()));
         });
-        match receiver.recv_timeout(remaining) {
-            Ok(result) => {
-                let _ = worker.join();
-                result.map_err(|error| Error::new(format!("cannot drain serial output: {error}")))
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
+        wait_for_drain(
+            &receiver,
+            worker,
+            || {
                 let _ = nix::sys::termios::tcflush(
                     self.locked.as_ref().as_fd(),
                     nix::sys::termios::FlushArg::TCOFLUSH,
                 );
+            },
+            deadline,
+        )
+    }
+}
+
+fn wait_for_drain(
+    receiver: &mpsc::Receiver<Result<(), Errno>>,
+    worker: thread::JoinHandle<()>,
+    flush: impl FnOnce(),
+    deadline: Instant,
+) -> Result<(), Error> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        flush();
+        drop(worker);
+        return Err(Error::new("serial output drain timed out"));
+    }
+    match receiver.recv_timeout(remaining) {
+        Ok(result) => {
+            let _ = worker.join();
+            result.map_err(|error| Error::new(format!("cannot drain serial output: {error}")))
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            flush();
+            if receiver.recv_timeout(DRAIN_GRACE).is_ok() {
                 let _ = worker.join();
-                Err(Error::new("serial output drain timed out"))
+            } else {
+                drop(worker);
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                let _ = worker.join();
-                Err(Error::new("serial output drain worker stopped"))
-            }
+            Err(Error::new("serial output drain timed out"))
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            let _ = worker.join();
+            Err(Error::new("serial output drain worker stopped"))
         }
     }
 }
@@ -905,6 +932,24 @@ mod tests {
         };
         assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
         Ok(())
+    }
+
+    #[test]
+    fn drain_timeout_does_not_wait_for_a_hung_worker() {
+        let (sender, receiver) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            thread::sleep(Duration::from_secs(2));
+            let _ = sender.send(Ok(()));
+        });
+        let started = Instant::now();
+        let result = wait_for_drain(
+            &receiver,
+            worker,
+            || {},
+            Instant::now() + Duration::from_millis(20),
+        );
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_millis(500));
     }
 
     #[test]

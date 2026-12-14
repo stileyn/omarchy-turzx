@@ -1,20 +1,21 @@
-#![allow(clippy::unwrap_used, clippy::useless_format)]
-
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::fs;
+use std::io;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use omarchy_turzx::device::{Detection, Detector};
 
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
 struct Fixture {
     root: PathBuf,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    fn new() -> io::Result<Self> {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.as_nanos());
@@ -22,37 +23,38 @@ impl Fixture {
             "omarchy-turzx-device-{}-{nonce}",
             std::process::id()
         ));
-        fs::create_dir_all(root.join("sys/class/tty")).unwrap();
-        fs::create_dir_all(root.join("sys/devices/usb1/1-1")).unwrap();
-        fs::create_dir_all(root.join("run/systemd/sessions")).unwrap();
-        fs::create_dir_all(root.join("dev")).unwrap();
-        Self { root }
+        fs::create_dir_all(root.join("sys/class/tty"))?;
+        fs::create_dir_all(root.join("sys/devices/usb1/1-1"))?;
+        fs::create_dir_all(root.join("run/systemd/sessions"))?;
+        fs::create_dir_all(root.join("dev"))?;
+        Ok(Self { root })
     }
 
-    fn add_device(&self, name: &str, serial: &str, product: &str) -> PathBuf {
+    fn add_device(&self, name: &str, serial: &str, product: &str) -> io::Result<PathBuf> {
         let interface = self.root.join("sys/devices/usb1/1-1/1-1:1.0");
-        fs::create_dir_all(&interface).unwrap();
-        fs::write(interface.join("bInterfaceNumber"), "00").unwrap();
+        fs::create_dir_all(&interface)?;
+        fs::write(interface.join("bInterfaceNumber"), "00")?;
         fs::write(
             interface.join("uevent"),
             "DEVTYPE=usb_interface\nDRIVER=cdc_acm\n",
-        )
-        .unwrap();
-        let parent = interface.parent().unwrap();
-        fs::write(parent.join("idVendor"), "1a86").unwrap();
-        fs::write(parent.join("idProduct"), "5722").unwrap();
-        fs::write(parent.join("serial"), serial).unwrap();
-        fs::write(parent.join("product"), product).unwrap();
-        let class = self.root.join(format!("sys/class/tty/{name}"));
-        fs::create_dir_all(&class).unwrap();
-        fs::write(class.join("dev"), "166:0").unwrap();
-        symlink(&interface, class.join("device")).unwrap();
+        )?;
+        let parent = interface
+            .parent()
+            .ok_or_else(|| io::Error::other("fixture interface has no parent"))?;
+        fs::write(parent.join("idVendor"), "1a86")?;
+        fs::write(parent.join("idProduct"), "5722")?;
+        fs::write(parent.join("serial"), serial)?;
+        fs::write(parent.join("product"), product)?;
+        let class = self.root.join("sys/class/tty").join(name);
+        fs::create_dir_all(&class)?;
+        fs::write(class.join("dev"), "166:0")?;
+        symlink(&interface, class.join("device"))?;
         let tty = self.root.join("dev").join(name);
-        fs::write(&tty, b"").unwrap();
-        tty
+        fs::write(&tty, b"")?;
+        Ok(tty)
     }
 
-    fn session(&self, id: &str, remote: &str, state: &str) {
+    fn session(&self, id: &str, remote: &str, state: &str) -> io::Result<()> {
         fs::write(
             self.root.join("run/systemd/sessions").join(id),
             format!(
@@ -60,7 +62,6 @@ impl Fixture {
                 nix::unistd::getuid().as_raw()
             ),
         )
-        .unwrap();
     }
 
     fn detector(&self) -> Detector {
@@ -80,12 +81,11 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn selects_one_full_match() {
-    let fixture = Fixture::new();
-    let tty = fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
-    fixture.session("1", "0", "active");
-    let detection = fixture.detector().detect_with_session("1").unwrap();
-    match detection {
+fn selects_one_full_match() -> TestResult {
+    let fixture = Fixture::new()?;
+    let tty = fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.session("1", "0", "active")?;
+    match fixture.detector().detect_with_session("1")? {
         Detection::One(device) => {
             assert_eq!(device.tty, tty);
             assert_eq!(device.interface, "00");
@@ -94,96 +94,104 @@ fn selects_one_full_match() {
         }
         other => panic!("unexpected detection: {other:?}"),
     }
+    Ok(())
 }
 
 #[test]
-fn verify_accepts_the_unchanged_identity() {
-    let fixture = Fixture::new();
-    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
-    fixture.session("1", "0", "active");
-    let Detection::One(device) = fixture.detector().detect_with_session("1").unwrap() else {
+fn verify_accepts_the_unchanged_identity() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.session("1", "0", "active")?;
+    let Detection::One(device) = fixture.detector().detect_with_session("1")? else {
         panic!("expected one device");
     };
-    fixture.detector().verify(&device).unwrap();
+    fixture.detector().verify(&device)?;
+    Ok(())
 }
 
 #[test]
-fn verify_rejects_a_changed_serial() {
-    let fixture = Fixture::new();
-    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
-    fixture.session("1", "0", "active");
-    let Detection::One(device) = fixture.detector().detect_with_session("1").unwrap() else {
+fn verify_rejects_a_changed_serial() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.session("1", "0", "active")?;
+    let Detection::One(device) = fixture.detector().detect_with_session("1")? else {
         panic!("expected one device");
     };
-    fs::write(fixture.root.join("sys/devices/usb1/1-1/serial"), "OTHER").unwrap();
+    fs::write(fixture.root.join("sys/devices/usb1/1-1/serial"), "OTHER")?;
     assert!(fixture.detector().verify(&device).is_err());
+    Ok(())
 }
 
 #[test]
-fn ignores_the_same_usb_ids_with_another_serial() {
-    let fixture = Fixture::new();
-    fixture.add_device("ttyACM0", "OTHER", "UsbMonitor");
-    fixture.session("1", "0", "active");
+fn ignores_the_same_usb_ids_with_another_serial() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "OTHER", "UsbMonitor")?;
+    fixture.session("1", "0", "active")?;
     assert_eq!(
-        fixture.detector().detect_with_session("1").unwrap(),
+        fixture.detector().detect_with_session("1")?,
         Detection::None
     );
+    Ok(())
 }
 
 #[test]
-fn ignores_a_wrong_product_interface_or_driver() {
+fn ignores_a_wrong_product_interface_or_driver() -> TestResult {
     for (file, value) in [
         ("product", "Other"),
         ("bInterfaceNumber", "01"),
         ("uevent", "DEVTYPE=usb_interface\nDRIVER=usb\n"),
     ] {
-        let fixture = Fixture::new();
-        fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
+        let fixture = Fixture::new()?;
+        fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
         let path = if file == "product" {
             fixture.root.join("sys/devices/usb1/1-1/product")
         } else {
             fixture.root.join("sys/devices/usb1/1-1/1-1:1.0").join(file)
         };
-        fs::write(path, value).unwrap();
-        fixture.session("1", "0", "active");
+        fs::write(path, value)?;
+        fixture.session("1", "0", "active")?;
         assert_eq!(
-            fixture.detector().detect_with_session("1").unwrap(),
+            fixture.detector().detect_with_session("1")?,
             Detection::None,
             "{file}"
         );
     }
+    Ok(())
 }
 
 #[test]
-fn reports_two_full_matches_as_ambiguous() {
-    let fixture = Fixture::new();
-    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
-    fixture.add_device("ttyACM1", "USB35INCHIPSV2", "UsbMonitor");
-    fixture.session("1", "0", "active");
+fn reports_two_full_matches_as_ambiguous() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.add_device("ttyACM1", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.session("1", "0", "active")?;
     assert!(matches!(
-        fixture.detector().detect_with_session("1").unwrap(),
+        fixture.detector().detect_with_session("1")?,
         Detection::Ambiguous(devices) if devices.len() == 2
     ));
+    Ok(())
 }
 
 #[test]
-fn rejects_remote_or_inactive_sessions() {
-    let fixture = Fixture::new();
-    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor");
-    fixture.session("remote", "1", "active");
+fn rejects_remote_or_inactive_sessions() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.session("remote", "1", "active")?;
     assert!(fixture.detector().detect_with_session("remote").is_err());
-    fixture.session("inactive", "0", "closing");
+    fixture.session("inactive", "0", "closing")?;
     assert!(fixture.detector().detect_with_session("inactive").is_err());
+    Ok(())
 }
 
 #[test]
-fn no_device_is_not_an_error() {
-    let fixture = Fixture::new();
-    fixture.session("1", "0", "active");
+fn no_device_is_not_an_error() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.session("1", "0", "active")?;
     assert_eq!(
-        fixture.detector().detect_with_session("1").unwrap(),
+        fixture.detector().detect_with_session("1")?,
         Detection::None
     );
+    Ok(())
 }
 
 #[test]
