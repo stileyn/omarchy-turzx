@@ -117,9 +117,9 @@ itself for the ModemManager ignore flag and uses the tty's own
 `ID_USB_DRIVER` and `ID_MODEL` properties for `uaccess`, so VID/PID and other
 conditions are not taken from different parents.
 Verify with `udevadm test -D packaging/udev /sys/class/tty/ttyACM0`; install and
-rollback trigger only that target path. Removing the rule can leave an existing
-`uaccess` ACL, so rollback also removes the extended ACL with `setfacl` on the
-target. HELLO
+rollback trigger only that target path. Rollback deletes the rule first;
+removing it can leave an existing `uaccess` ACL, so rollback also removes the
+extended ACL with `setfacl` on the target and verifies the base ACL. HELLO
 discards stale input, waits up to one second for the first byte, and completes a
 started response within six seconds with one second of progress at most.
 Silence is accepted only after exact D1 validation; short, unknown and non-3.5
