@@ -467,17 +467,8 @@ mod tests {
         assert_eq!(upside_down.image, portrait.image);
         let landscape = render_push_preview(resources, Rotation::Deg90)?;
         let reversed = render_push_preview(resources, Rotation::Deg270)?;
+        assert_eq!(reversed.image, landscape.image.rotate(180)?);
         assert_ne!(reversed.image, landscape.image);
-        assert_eq!(
-            reversed.image,
-            render_preview_with_rotation(
-                resources,
-                "omarchy",
-                &Metrics::demo(),
-                Rotation::Deg270,
-            )?
-            .image
-        );
         assert_ne!(landscape.image, portrait.image);
         Ok(())
     }
