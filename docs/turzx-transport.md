@@ -213,12 +213,25 @@ silence mode.
 | silence | documented original Turing 3.5" mode, only after exact D1 validation |
 | short or unknown | rejected; do not reset automatically |
 
-The six-byte command layout carries the rectangle and command. Orientation uses
-a 16-byte command; 0°/90°/180°/270° map to portrait/landscape/reverse-portrait/
-reverse-landscape. The host renders portrait for 0°/180° and landscape for
-90°. For 270° it pre-rotates the landscape frame by 180°, because the panel's
-reverse-landscape command does not compensate for the stand; this was confirmed
-on the physical display. The orientation command still applies the mounting.
+The byte reference is USB-monitor-controller revision
+[`0ad0a61fe9cf5d98b8aebab9076cb4ce93f7ac8f`](https://github.com/zx97/usb-monitor-controller/blob/0ad0a61fe9cf5d98b8aebab9076cb4ce93f7ac8f/src/drivers/rev_a.cpp).
+The six-byte command layout carries the inclusive rectangle and command.
+Orientation uses a 16-byte command, with `0x79` at byte 5, mode at byte 6,
+big-endian width and height at bytes 7–10, and zeros elsewhere:
+
+| Rotation | Mode byte | Frame size |
+| --- | --- | --- |
+| 0° | 100, portrait | 320 × 480 |
+| 90° | 102, landscape | 480 × 320 |
+| 180° | 101, reverse portrait | 320 × 480 |
+| 270° | 103, reverse landscape | 480 × 320 |
+
+The host sends the same base portrait pixels for 0°/180° and the same base
+landscape pixels for 90°/270°. The display performs the rotation; the stand's
+position is handled by choosing an angle. Preview rendering models the display
+by turning the base image by 180° for 180° and 270°. Independent byte examples
+and simulated panel rotation must match the complete quantized preview. A
+successful write alone does not confirm the physical orientation.
 Brightness is validated before the port is opened or any byte is written, then
 inverted (`0` brightest, `255` darkest)
 with the same truncation as the reference encoder. Frames are RGB565

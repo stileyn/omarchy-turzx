@@ -9,7 +9,7 @@ use omarchy_turzx::image::RgbImage;
 use omarchy_turzx::omarchy::{
     Rotation, manual_palette, original_palette, parse_hex, system_palette,
 };
-use omarchy_turzx::transport::{Hello, RevA, SerialLink, validate_brightness};
+use omarchy_turzx::transport::{Hello, Link, RevA, SerialLink, validate_brightness};
 use omarchy_turzx::{
     Catalog, Comparison, Error, Metrics, Preview, preview::render_omarchy,
     render_preview_with_rotation, verify_references,
@@ -329,7 +329,7 @@ fn render_push_preview(resources: &Path, rotation: Rotation) -> Result<Preview, 
 }
 
 fn send_control_frame(
-    link: SerialLink,
+    link: impl Link,
     image: &RgbImage,
     rotation: Rotation,
     brightness: u8,
@@ -460,16 +460,97 @@ mod tests {
     }
 
     #[test]
-    fn push_uses_the_verified_host_rotation() -> Result<(), Box<dyn std::error::Error>> {
+    fn push_uses_identical_base_pixels_for_opposite_orientations()
+    -> Result<(), Box<dyn std::error::Error>> {
         let resources = Path::new("resources");
         let portrait = render_push_preview(resources, Rotation::Deg0)?;
         let upside_down = render_push_preview(resources, Rotation::Deg180)?;
         assert_eq!(upside_down.image, portrait.image);
         let landscape = render_push_preview(resources, Rotation::Deg90)?;
         let reversed = render_push_preview(resources, Rotation::Deg270)?;
-        assert_eq!(reversed.image, landscape.image.rotate(180)?);
-        assert_ne!(reversed.image, landscape.image);
+        assert!(
+            reversed.image == landscape.image,
+            "opposite landscape orientations must transmit the same base pixels"
+        );
         assert_ne!(landscape.image, portrait.image);
+        Ok(())
+    }
+
+    #[test]
+    fn control_stream_matches_rev_a_bytes_and_the_complete_preview()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use omarchy_turzx::transport::SimulatedLink;
+
+        let mut frames = std::collections::BTreeMap::new();
+        for (rotation, orientation, rectangle) in [
+            (
+                Rotation::Deg0,
+                [0, 0, 0, 0, 0, 121, 100, 1, 64, 1, 224, 0, 0, 0, 0, 0],
+                [0, 0, 4, 253, 223, 197],
+            ),
+            (
+                Rotation::Deg180,
+                [0, 0, 0, 0, 0, 121, 101, 1, 64, 1, 224, 0, 0, 0, 0, 0],
+                [0, 0, 4, 253, 223, 197],
+            ),
+            (
+                Rotation::Deg90,
+                [0, 0, 0, 0, 0, 121, 102, 1, 224, 1, 64, 0, 0, 0, 0, 0],
+                [0, 0, 7, 125, 63, 197],
+            ),
+            (
+                Rotation::Deg270,
+                [0, 0, 0, 0, 0, 121, 103, 1, 224, 1, 64, 0, 0, 0, 0, 0],
+                [0, 0, 7, 125, 63, 197],
+            ),
+        ] {
+            let resources = Path::new("resources");
+            let base = render_push_preview(resources, rotation)?;
+            let mut link = SimulatedLink::new([1; 6], 7);
+            assert_eq!(
+                send_control_frame(&mut link, &base.image, rotation, 50)?,
+                Hello::UsbMonitor35
+            );
+            let expected = [
+                [69; 6].as_slice(),
+                [0, 0, 0, 0, 0, 109].as_slice(),
+                orientation.as_slice(),
+                [31, 192, 0, 0, 0, 110].as_slice(),
+                rectangle.as_slice(),
+            ]
+            .concat();
+            assert_eq!(link.written.get(..40), Some(expected.as_slice()));
+            let frame = link.written.get(34..).ok_or("missing frame")?;
+            if let Some(previous) = frames.insert(rotation.dimensions(), frame.to_vec()) {
+                assert!(
+                    previous == frame,
+                    "opposite orientations changed frame bytes"
+                );
+            }
+            let payload = link.written.get(40..).ok_or("missing pixel payload")?;
+            let (words, remainder) = payload.as_chunks::<2>();
+            assert_eq!(remainder, []);
+            let mut panel: Vec<_> = words.iter().map(|word| u16::from_le_bytes(*word)).collect();
+            if matches!(link.written.get(18), Some(101 | 103)) {
+                panel.reverse();
+            }
+            let preview =
+                render_preview_with_rotation(resources, "omarchy", &Metrics::demo(), rotation)?;
+            let expected: Vec<_> = preview
+                .image
+                .pixels()
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|&[red, green, blue]| {
+                    u16::from(red / 8) * 2048 + u16::from(green / 4) * 32 + u16::from(blue / 8)
+                })
+                .collect();
+            assert!(
+                panel == expected,
+                "panel differs from preview at {rotation:?}"
+            );
+        }
         Ok(())
     }
 

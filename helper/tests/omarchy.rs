@@ -126,7 +126,7 @@ fn mounting_rotation_selects_the_host_layout() {
     assert_eq!(Rotation::Deg0.render_rotation(), Rotation::Deg0);
     assert_eq!(Rotation::Deg90.render_rotation(), Rotation::Deg90);
     assert_eq!(Rotation::Deg180.render_rotation(), Rotation::Deg0);
-    assert_eq!(Rotation::Deg270.render_rotation(), Rotation::Deg270);
+    assert_eq!(Rotation::Deg270.render_rotation(), Rotation::Deg90);
 }
 
 #[test]

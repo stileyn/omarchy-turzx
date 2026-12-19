@@ -26,3 +26,20 @@ rewritten from the renderer output.
 The architect-approved decoded RGB hashes are recorded in
 [`../../README.md`](../../README.md) and pinned by a regression test. They are
 not replacements for these independent reference files.
+
+## Transport Byte Examples
+
+The transport tests use literal command bytes from USB-monitor-controller
+revision
+[`0ad0a61fe9cf5d98b8aebab9076cb4ce93f7ac8f`](https://github.com/zx97/usb-monitor-controller/blob/0ad0a61fe9cf5d98b8aebab9076cb4ce93f7ac8f/src/drivers/rev_a.cpp).
+`sendCommand`, `hello`, `screenOn`, `screenOff`, `setBrightness`,
+`setOrientation` and `displayPILImage` define the examples. Mode values come
+from `include/lcdctl/types.hpp`; angle mapping comes from `src/types.cpp` at
+the same revision. The tests keep expected bytes independent of the Rust
+encoder and decode the panel rotation independently of its rotation helpers.
+
+Opposite angles use identical full-frame headers and RGB565 little-endian
+payloads, with only the orientation mode changing. Tests cover every pixel of
+the quantized preview and distinguish all four corners of an asymmetric frame.
+An odd-height frame exercises the short final block. These checks do not build
+or run C++, access a physical display, or replace its visual acceptance.

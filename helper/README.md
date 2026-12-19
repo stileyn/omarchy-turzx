@@ -131,8 +131,10 @@ without progress. Completion waits for `tcdrain` with a one-second limit. A
 timed-out drain flushes the queue, gives the worker a short grace and returns
 without waiting indefinitely for a hung worker; the descriptor is shared, not
 duplicated. Brightness is validated before the port is opened. The host layout
-is portrait for 0°/180° and landscape for 90°; 270° uses the opposite landscape
-frame, as confirmed on the stand.
+is portrait for 0°/180° and landscape for 90°/270°, with identical transmitted
+pixels within each pair. The display performs the selected rotation, matching
+USB-monitor-controller revision `0ad0a61`; the preview models that rotation
+locally. Physical orientation still requires visual confirmation on the panel.
 
 Palette modes:
 
