@@ -39,6 +39,12 @@ examples, library choice and verification commands. Device selection, Rev A
 transport, access rules and the control image are described in
 [docs/turzx-transport.md](docs/turzx-transport.md).
 
+Continuous local readings are available through `stream`; see the
+[continuous output contract](docs/turzx-transport.md#continuous-output-contract).
+It covers real readings, changed rectangles and recovery after USB or session
+changes. Deterministic previews and the existing single-frame command remain
+available. Profiles and the QML interface are still under development.
+
 ## Theme Preview
 
 The preview renders each catalogue theme to a 320 × 480 PNG from the fixed
@@ -88,7 +94,8 @@ The first target is a 320 × 480 TURZX Rev A display with USB ID `1a86:5722`,
 USB serial `USB35INCHIPSV2`, product `UsbMonitor`, CDC ACM interface `00` and
 driver `cdc_acm`. The USB ID alone does not establish compatibility. Detection
 also requires an active local session, the exact sysfs identity and a single
-match. Physical testing is still pending.
+match. A live-output smoke test passed; physical reconnect, session switching,
+suspend/resume and suspended-GPU acceptance remain outstanding.
 
 The display uses its USB CDC serial interface. The Omarchy interface stays in
 QML and talks to one user process over stdin and stdout. The `push` command
@@ -97,8 +104,8 @@ the tty exclusive until the link is dropped. A narrow udev rule in
 `packaging/udev/70-omarchy-turzx.rules` grants the active seat access only to
 the target USB device and interface; installation requires administrator
 action. See [docs/turzx-transport.md](docs/turzx-transport.md) for the full
-device and access contract. Continuous updates and the widget remain future
-work.
+device and access contract. The `stream` command adds continuous updates;
+the widget remains future work.
 
 ## Contributing
 

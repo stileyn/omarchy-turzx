@@ -3,6 +3,7 @@
 //! Renderable subset of a validated theme.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use crate::image::{Rgb, RgbImage};
 
@@ -108,26 +109,30 @@ pub struct MetricReading {
 }
 
 /// Fixed input snapshot for deterministic previews.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Metrics {
-    pub cpu_percent: f64,
-    pub cpu_frequency_mhz: f64,
-    pub cpu_temperature_c: f64,
-    pub gpu_available: bool,
-    pub gpu_percent: f64,
-    pub gpu_memory_percent: f64,
-    pub gpu_memory_used_mb: u64,
-    pub gpu_temperature_c: f64,
-    pub memory_percent: f64,
-    pub memory_used_bytes: u64,
-    pub memory_free_bytes: u64,
-    pub memory_total_bytes: u64,
-    pub disk_percent: f64,
-    pub disk_used_bytes: u64,
-    pub disk_free_bytes: u64,
-    pub disk_total_bytes: u64,
-    pub date_day: String,
-    pub date_hour: String,
+    pub sampled_at: Duration,
+    pub slow_sampled_at: Option<Duration>,
+    pub gpu_source: Option<String>,
+    pub gpu_sampled_at: Option<Duration>,
+    pub gpu_temperature_sampled_at: Option<Duration>,
+    pub cpu_percent: Option<f64>,
+    pub cpu_frequency_mhz: Option<f64>,
+    pub cpu_temperature_c: Option<f64>,
+    pub gpu_percent: Option<f64>,
+    pub gpu_memory_percent: Option<f64>,
+    pub gpu_memory_used_bytes: Option<u64>,
+    pub gpu_temperature_c: Option<f64>,
+    pub memory_percent: Option<f64>,
+    pub memory_used_bytes: Option<u64>,
+    pub memory_free_bytes: Option<u64>,
+    pub memory_total_bytes: Option<u64>,
+    pub disk_percent: Option<f64>,
+    pub disk_used_bytes: Option<u64>,
+    pub disk_free_bytes: Option<u64>,
+    pub disk_total_bytes: Option<u64>,
+    pub date_day: Option<String>,
+    pub date_hour: Option<String>,
 }
 
 impl Metrics {
@@ -135,25 +140,36 @@ impl Metrics {
     #[must_use]
     pub fn demo() -> Self {
         Self {
-            cpu_percent: 50.0,
-            cpu_frequency_mhz: 2400.0,
-            cpu_temperature_c: 67.3,
-            gpu_available: true,
-            gpu_percent: 50.0,
-            gpu_memory_percent: 50.0,
-            gpu_memory_used_mb: 16_384,
-            gpu_temperature_c: 67.3,
-            memory_percent: 50.0,
-            memory_used_bytes: 32_000_000_000,
-            memory_free_bytes: 32_000_000_000,
-            memory_total_bytes: 64_000_000_000,
-            disk_percent: 50.0,
-            disk_used_bytes: 500_000_000_000,
-            disk_free_bytes: 500_000_000_000,
-            disk_total_bytes: 1_000_000_000_000,
-            date_day: "Sep 06, 2023".to_owned(),
-            date_hour: "15:36:49".to_owned(),
+            gpu_source: Some("NVIDIA".to_owned()),
+            cpu_percent: Some(50.0),
+            cpu_frequency_mhz: Some(2400.0),
+            cpu_temperature_c: Some(67.3),
+            gpu_percent: Some(50.0),
+            gpu_memory_percent: Some(50.0),
+            gpu_memory_used_bytes: Some(16_384 * 1024 * 1024),
+            gpu_temperature_c: Some(67.3),
+            memory_percent: Some(50.0),
+            memory_used_bytes: Some(32_000_000_000),
+            memory_free_bytes: Some(32_000_000_000),
+            memory_total_bytes: Some(64_000_000_000),
+            disk_percent: Some(50.0),
+            disk_used_bytes: Some(500_000_000_000),
+            disk_free_bytes: Some(500_000_000_000),
+            disk_total_bytes: Some(1_000_000_000_000),
+            date_day: Some("Sep 06, 2023".to_owned()),
+            date_hour: Some("15:36:49".to_owned()),
+            ..Self::default()
         }
+    }
+
+    pub fn clear_gpu(&mut self) {
+        self.gpu_source = None;
+        self.gpu_sampled_at = None;
+        self.gpu_temperature_sampled_at = None;
+        self.gpu_percent = None;
+        self.gpu_memory_percent = None;
+        self.gpu_memory_used_bytes = None;
+        self.gpu_temperature_c = None;
     }
 }
 
@@ -161,66 +177,79 @@ impl Metric {
     #[must_use]
     pub fn read(self, metrics: &Metrics) -> MetricReading {
         match self {
-            Self::CpuPercent => percent(metrics.cpu_percent, true),
-            Self::CpuFrequency => MetricReading {
-                available: true,
-                value: metrics.cpu_frequency_mhz / 1000.0,
-                text: format!("{:.2}", metrics.cpu_frequency_mhz / 1000.0),
-                unit: " GHz".to_owned(),
-            },
-            Self::CpuTemperature => temperature(metrics.cpu_temperature_c, true),
-            Self::GpuPercent => percent(metrics.gpu_percent, metrics.gpu_available),
-            Self::GpuMemoryPercent => percent(metrics.gpu_memory_percent, metrics.gpu_available),
-            Self::GpuMemoryBytes => MetricReading {
-                available: metrics.gpu_available,
-                value: exact_f64(metrics.gpu_memory_used_mb),
-                text: metrics.gpu_memory_used_mb.to_string(),
-                unit: " M".to_owned(),
-            },
-            Self::GpuTemperature => temperature(metrics.gpu_temperature_c, metrics.gpu_available),
-            Self::MemoryPercent => percent(metrics.memory_percent, true),
+            Self::CpuPercent => percent(metrics.cpu_percent),
+            Self::CpuFrequency => metrics
+                .cpu_frequency_mhz
+                .filter(|value| value.is_finite())
+                .map_or_else(unavailable, |value| MetricReading {
+                    available: true,
+                    value: value / 1000.0,
+                    text: format!("{:.2}", value / 1000.0),
+                    unit: " GHz".to_owned(),
+                }),
+            Self::CpuTemperature => temperature(metrics.cpu_temperature_c),
+            Self::GpuPercent => percent(metrics.gpu_percent),
+            Self::GpuMemoryPercent => percent(metrics.gpu_memory_percent),
+            Self::GpuMemoryBytes => memory(metrics.gpu_memory_used_bytes),
+            Self::GpuTemperature => temperature(metrics.gpu_temperature_c),
+            Self::MemoryPercent => percent(metrics.memory_percent),
             Self::MemoryUsed => memory(metrics.memory_used_bytes),
             Self::MemoryFree => memory(metrics.memory_free_bytes),
             Self::MemoryTotal => memory(metrics.memory_total_bytes),
-            Self::DiskPercent => percent(metrics.disk_percent, true),
+            Self::DiskPercent => percent(metrics.disk_percent),
             Self::DiskUsedBytes => disk(metrics.disk_used_bytes),
             Self::DiskFreeBytes => disk(metrics.disk_free_bytes),
             Self::DiskTotalBytes => disk(metrics.disk_total_bytes),
-            Self::DateDay => MetricReading {
-                available: true,
-                value: 0.0,
-                text: metrics.date_day.clone(),
-                unit: String::new(),
-            },
-            Self::DateHour => MetricReading {
-                available: true,
-                value: 0.0,
-                text: metrics.date_hour.clone(),
-                unit: String::new(),
-            },
+            Self::DateDay => {
+                metrics
+                    .date_day
+                    .as_ref()
+                    .map_or_else(unavailable, |value| MetricReading {
+                        available: true,
+                        value: 0.0,
+                        text: value.clone(),
+                        unit: String::new(),
+                    })
+            }
+            Self::DateHour => metrics
+                .date_hour
+                .as_ref()
+                .map_or_else(unavailable, |value| MetricReading {
+                    available: true,
+                    value: 0.0,
+                    text: value.clone(),
+                    unit: String::new(),
+                }),
         }
     }
 }
 
-fn percent(value: f64, available: bool) -> MetricReading {
-    MetricReading {
-        available,
-        value,
-        text: format!("{:.0}", value.round()),
-        unit: "%".to_owned(),
-    }
+fn percent(value: Option<f64>) -> MetricReading {
+    value
+        .filter(|value| value.is_finite() && (0.0..=100.0).contains(value))
+        .map_or_else(unavailable, |value| MetricReading {
+            available: true,
+            value,
+            text: format!("{:.0}", value.round()),
+            unit: "%".to_owned(),
+        })
 }
 
-fn temperature(value: f64, available: bool) -> MetricReading {
-    MetricReading {
-        available,
-        value,
-        text: format!("{:.0}", value.round()),
-        unit: "°C".to_owned(),
-    }
+fn temperature(value: Option<f64>) -> MetricReading {
+    value
+        .filter(|value| value.is_finite())
+        .map_or_else(unavailable, |value| MetricReading {
+            available: true,
+            value,
+            text: format!("{:.0}", value.round()),
+            unit: "°C".to_owned(),
+        })
 }
 
-fn memory(bytes: u64) -> MetricReading {
+fn memory(bytes: Option<u64>) -> MetricReading {
+    let Some(bytes) = bytes else {
+        return unavailable();
+    };
     let value = bytes / (1024 * 1024);
     MetricReading {
         available: true,
@@ -234,13 +263,25 @@ fn exact_f64(value: u64) -> f64 {
     u32::try_from(value).map_or(f64::MAX, f64::from)
 }
 
-fn disk(bytes: u64) -> MetricReading {
+fn disk(bytes: Option<u64>) -> MetricReading {
+    let Some(bytes) = bytes else {
+        return unavailable();
+    };
     let value = bytes / 1_000_000_000;
     MetricReading {
         available: true,
         value: exact_f64(value),
         text: value.to_string(),
         unit: " G".to_owned(),
+    }
+}
+
+fn unavailable() -> MetricReading {
+    MetricReading {
+        available: false,
+        value: 0.0,
+        text: "--".to_owned(),
+        unit: String::new(),
     }
 }
 

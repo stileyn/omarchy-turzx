@@ -7,6 +7,7 @@ allow = [
   "Apache-2.0",
   "BSD-3-Clause",
   "GPL-3.0-only",
+  "ISC",
   "MIT",
   "Unicode-3.0",
 ]
@@ -16,6 +17,10 @@ unused-allowed-license = "deny"
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
+skip = [
+  { crate = "syn@2.0.119", reason = "nvml-wrapper 0.13.0 macros need syn 2; serde_derive needs syn 3. Remove when the wrapper supports syn 3." },
+  { crate = "windows-sys@0.48.0", reason = "udev 0.9.3 uses io-lifetimes 1 on cfg(windows); dbus/errno/rustix need 0.61. Remove when udev's chain is compatible." },
+]
 
 [sources]
 unknown-registry = "deny"

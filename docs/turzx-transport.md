@@ -266,3 +266,137 @@ timeout, and the narrow udev match. A physical
 write requires the udev ACL or equivalent permission for the active user.
 Without that access the helper reports the permission failure and leaves the
 device untouched.
+
+## Continuous Output Contract
+
+The `stream` command outputs real local readings. It accepts the resource root,
+rotation and brightness and displays the built-in Omarchy layout. The defaults
+are 90° and 50 %. The existing deterministic previews and single-frame `push`
+command keep their contracts. Profiles, the panel
+interface and package installation belong to later milestones.
+
+### Metrics and Missing Readings
+
+Each snapshot carries its sample time, selected GPU source and an independent
+optional value for every reading. A measured zero stays zero. Missing,
+unsupported or failed readings display `--` and clear their graphs; previous
+values are not reused after a source disappears. GPU usage, memory and
+temperature always refer to the same selected card, and temperature can be
+unavailable while its other readings remain valid.
+
+| Reading | Source and calculation | Interval |
+| --- | --- | --- |
+| CPU usage | Difference of aggregate `/proc/stat` counters without counting guest time twice | 1 second |
+| RAM usage | `(MemTotal - MemAvailable) / MemTotal` | 1 second |
+| Home filesystem | Used blocks divided by total blocks from `statvfs` for the home directory | 5 seconds |
+| CPU temperature | Labelled hwmon source, preferring k10temp Tctl when present | 5 seconds |
+| GPU usage and memory | Active NVIDIA through optional NVML, otherwise available AMD DRM data | 1 second |
+| GPU temperature | hwmon or NVML for the selected active card | 5 seconds |
+
+Sizes are stored in bytes, temperatures in degrees Celsius, and percentages
+in the inclusive range 0–100. The first CPU sample is unavailable until two
+valid counter snapshots exist. Counter reset, suspend and a source change
+discard the corresponding history. Sampling uses independent monotonic
+deadlines; the duration of a USB write does not extend an interval.
+
+A suspended discrete GPU is skipped before NVML initialization or device
+queries. A missing NVML library is an ordinary unavailable source. Monitoring
+must not keep a discrete card awake just to obtain its readings. The displayed
+GPU label identifies the selected source.
+
+### Transfer and Reconnection
+
+The sender owns the tty in one worker. Sampling and rendering publish one
+replaceable latest frame while one frame is being transmitted. Newer readings
+replace a waiting frame, so a slow link cannot accumulate a playback queue.
+Connection cancellation is a retained queue item, so cancellation arriving before
+a worker starts waiting still closes its previous tty. Termination closes the
+event receiver before joining sources; full event queues cannot block shutdown.
+
+On a new connection the helper revalidates the device and active local session,
+performs HELLO, applies screen-on, orientation and brightness, and sends the
+latest full frame. Afterwards it compares RGB565 pixels against the last
+successfully transmitted image and sends only changed rectangles. Repeating an
+unchanged snapshot sends no bitmap data. Changes are grouped into 16×8-pixel
+tiles and merged into adjacent rectangles. All regions and their drains share
+one six-second frame deadline. Shorter text clears the previous
+digits because each comparison uses a fully rendered frame.
+
+Rectangle coordinates are logical layout coordinates with inclusive final
+pixels. Opposite orientations use identical rectangle headers and payloads;
+the display performs the rotation. The steady Omarchy layout targets at most
+40,000 changed pixels per second. The initial full frame is outside that
+steady-state budget.
+
+USB, session and resume events trigger re-identification. Temporary transport
+errors close the link, discard partial output and retry after 1, 2, 4 and then
+8 seconds. Retry history resets only after a complete frame, including its
+drains; HELLO alone does not reset it. Connection, resume and explicit retry
+events bypass that delay.
+Permission and compatibility errors wait for conditions to change. Missing,
+ambiguous or inactive devices stop sensor sampling; only event subscriptions
+remain active. Resume resets CPU deltas even if the tty name did not change.
+Removal of the selected tty invalidates the connection even when a queued add
+event has already reused its name and device number. Removing an unrelated tty
+preserves the current connection. A resume signal also invalidates the baseline
+when its preceding suspend signal was missed.
+
+A reconnect never continues a partially transmitted frame. It revalidates the
+connection and sends the newest full image instead of queued intermediate
+images. On the target stand the first full image must return within 10 seconds
+of port readiness and an active local session. Program success is recorded only
+after the whole image has drained.
+
+Verification uses fixed counters and clocks, independent optional readings,
+GPU awake/asleep fixtures, pseudo-terminals and deliberately slow or interrupted
+links. Hardware checks compare readings with their Linux sources and confirm
+GPU sleep, USB reconnect, session changes and resume separately from simulation.
+
+Run the stream as the active user after granting device access:
+
+```sh
+cargo run --locked --release --manifest-path helper/Cargo.toml -- \
+  stream --resources helper/resources --rotation 90 --brightness 50
+```
+
+Stop with Ctrl+C or SIGTERM. The command releases the tty without saving a
+profile. Its final summary separates full frames from changed frames and gives
+completed bitmap bytes, replaced waiting frames, maximum sample-to-completion
+latency and elapsed time. Control commands and incomplete writes are outside
+those bitmap totals. Record initial frames separately when calculating steady
+traffic. Idle time does not accumulate extra bandwidth credit.
+
+Linux builds need `pkg-config`, libudev and D-Bus development libraries in
+addition to the Rust toolchain. CI installs `libudev-dev`, `libdbus-1-dev` and
+`pkg-config` on its Ubuntu runner. Runtime operation needs libudev and libdbus;
+NVIDIA's NVML library is optional and is never bundled.
+
+### Hardware Smoke Test
+
+On December 19, 2026, a Release build ran the built-in layout at 90° and 50 %
+brightness for 45.055 seconds on one Linux stand. It completed one initial
+307,206-byte bitmap and 39 changed updates totalling 190,880 bytes, with no
+reported serial error or replaced waiting frame. Changed traffic averaged
+4.24 kB/s and 0.87 updates/s over the whole trial; the initial bitmap is counted
+separately. Maximum sample-to-completion latency was 1.947 seconds, including
+the initial image. SIGTERM stopped the helper and released its port.
+
+Child CPU time measured immediately around the helper process was 0.984 seconds,
+about 2.18 % of one core over the trial. One-second samples of its own
+`/proc/<pid>/status` and `smaps_rollup` gave median RSS 14.37 MiB and median PSS
+9.53 MiB; maximum sampled RSS was 35.53 MiB and maximum PSS 30.68 MiB. These
+figures include startup and are measurements of this stand, without a matched
+Python or shell-overhead comparison.
+
+The temporary target rule was removed after the test. The complete original
+ACLs of the target and an unrelated serial port, node identities and groups
+were verified unchanged; no process retained the target port. Before access was
+granted, a separate run waited on one permission error, wrote zero bitmap bytes
+and stopped on SIGTERM.
+
+A separate 15-sample sensor probe selected NVIDIA, which was active before and
+after every sample. This does not verify that sampling permits the card to
+enter sleep. Physical cable reconnect,
+session switching and suspend/resume also remain outstanding. Their automated
+fixtures and pseudo-terminal results are separate from physical acceptance.
+Visual acceptance of the live screen remains outstanding.

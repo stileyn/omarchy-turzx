@@ -21,7 +21,7 @@ uv = "aqua:astral-sh/uv"
 run = [
   "mise fmt --check",
   "mise lock --check --platform linux-x64",
-  "rumdl check --no-cache --deny-config-warnings --extend-enable ALL README.md THIRD_PARTY_NOTICES.md .github/pull_request_template.md helper/README.md helper/resources/THEME_SELECTION.md helper/tests/reference/README.md docs/turzx-transport.md",
+  "rumdl check --no-cache --deny-config-warnings --extend-enable ALL README.md THIRD_PARTY_NOTICES.md .github/pull_request_template.md helper/README.md helper/docs helper/resources/THEME_SELECTION.md helper/tests/reference/README.md docs/turzx-transport.md",
   "yamllint --strict .yamllint .github helper/resources/catalog.yaml helper/resources/fonts.yaml",
   "jactionlint --profile pedantic --strict-exit",
   "zizmor --offline --persona auditor --strict-collection .github",

@@ -3,8 +3,76 @@
 The helper is a Cargo package that becomes the single user process behind
 the Omarchy plugin. It provides the local theme catalogue, deterministic PNG
 previews and a `push` command that sends one control frame to a detected TURZX.
-The catalogue and preview paths do not open a serial port. The helper does not
-start a service, collect real sensor data or use the network.
+The catalogue and preview paths do not open a serial port or collect sensors.
+The helper does not start a service or use the network.
+
+## Host Metrics
+
+The host sampler accepts an explicit monotonic clock and a wall clock. CPU and
+RAM update at most once per second; CPU temperature and the home filesystem
+update at most once every five seconds. Missed intervals are skipped. Resetting
+after sleep clears the CPU history and starts fresh sampling deadlines. A CPU
+percentage needs two valid counter snapshots; an unreadable or reset counter
+clears the previous interval instead of producing a stale percentage.
+
+`procfs` reads typed `/proc/stat` and `/proc/meminfo` records. CPU utilization
+uses the changes in user, nice, system, idle, iowait, irq, softirq and steal;
+guest counters are already included in user/nice and are not added again. RAM
+uses `MemTotal - MemAvailable`. Missing `MemAvailable` is unavailable data,
+without an estimate from cache or free memory. CPU frequency is the mean of
+readable cpufreq policy `scaling_cur_freq` values, converted from kHz to MHz.
+
+CPU temperature comes from a CPU hwmon driver (`k10temp`, `zenpower` or
+`coretemp`), preferring Tctl, then Tdie, package and core labels. An ACPI sensor
+is not substituted. A faulted, disabled, missing or malformed temperature is
+unavailable. The filesystem containing the supplied home directory is measured
+with `statvfs`: used space is total minus free blocks, while free space reports
+blocks available to the user. Reserved blocks therefore need not make used and
+available space add up to the total.
+
+Snapshots store bytes and degrees Celsius with independent optional values;
+zero is a measurement. They carry monotonic sampling times. Renderers keep their
+existing display units and draw `--` for unavailable fields. Calendar fields
+use Jiff and the system time zone; failure leaves those fields unavailable.
+Fixtures replace the proc/sysfs roots and clocks without reading host sensors.
+The `stream` command combines these APIs with event subscriptions and a
+bounded serial sender; catalogue and preview commands keep using fixed inputs.
+
+## GPU Metrics
+
+GPU selection inspects DRM devices in a stable PCI order, preferring an active
+NVIDIA device with working NVML, then an active AMD device. The device's
+`power/runtime_status` must say `active` before NVML initialization or sensor
+reads. Suspended or unknown states are skipped. Missing NVML falls back to AMD;
+GPU values always belong to one selected device. A source change drops the
+cached temperature immediately.
+
+NVIDIA readings use `nvml-wrapper` and lazy `nvmlInit_v2`, which does not
+enumerate devices during initialization. The same runtime power state is
+checked again before obtaining the selected PCI handle; a card that suspended
+during initialization is skipped. No device-index scan is performed. The NVML
+handle is released after each sample. Utilization, memory and temperature
+can fail independently. AMD uses `gpu_busy_percent`, VRAM byte counts and its
+own hwmon temperature. Fast readings are limited to one sample per second and
+temperature to one per five seconds. Fixtures verify that suspended NVIDIA
+causes no NVML call. Hardware power behaviour requires separate observation;
+an active-state check alone does not prove that repeated queries permit sleep.
+
+The strict duplicate-dependency checks retain two narrow exceptions.
+`syn` 2.0.119 is required by `nvml-wrapper` 0.13.0 through
+`wrapcenum-derive`/`darling` and
+`thiserror-impl`, while `serde_derive` requires `syn` 3. Clippy permits only that
+crate name; cargo-deny skips only the exact old version for duplicate detection.
+Both versions still receive security and license checks. Remove both exceptions
+when the NVML wrapper's macros support `syn` 3; no dependency subtree is skipped.
+
+A second duplicate exception covers `windows-sys`: `udev` 0.9.3 requires
+the locked `io-lifetimes` 1.0.11, whose `cfg(windows)` dependency is
+`windows-sys` 0.48.0, while dbus/errno/rustix resolve to the locked 0.61.2.
+Neither version is in the Linux runtime.
+Clippy permits that crate name and cargo-deny skips only 0.48.0 for duplicate
+detection; security and license checks still cover both. Remove this exception
+when the udev/io-lifetimes chain supports the compatible newer Windows bindings.
 
 ## Catalogue Contract
 
@@ -81,16 +149,16 @@ These are approved frames, not replacements for the independent reference
 PNGs. The original references remain the migration inputs and are never
 rewritten from the renderer output.
 
-The architect visually approved the four current Omarchy frames at revision
-`8d8ff77c3b411c93403a4398464ea00dc75daa0b`. Their decoded RGB hashes are
+The architect visually approved the four current Omarchy frames with CPU/GPU
+temperatures and the GPU source on December 19, 2026. Their decoded RGB hashes are
 pinned in the same regression test:
 
 | Rotation | SHA-256 |
 | --- | --- |
-| 0° | `cf3aa0b72f2de2d045fbe3e0c6e720cb22943c3f5e0d91809d81d8a7e154b495` |
-| 90° | `820e61ed0ca2d0d1e8f8a6bed8c4fce3ab9fc81c617ee1ba4a45b605eea0348b` |
-| 180° | `9dc6641c6a15463cc7a274f858a5ef815df7fdb53ec33fed68c9ef0fb65dcdaa` |
-| 270° | `a59df2847c7ab8e0dd3703ad1f9b957bdadfef492dddfcae7e5bb485dd5cacee` |
+| 0° | `76ac986bdba384f3f2d527551af6f50fa83efecf03a92606a3a06140b3a62d94` |
+| 90° | `a539ecd67024ef1cf9487455839ffa4dea0608cc6733d27db360fbd00e55cd36` |
+| 180° | `e5dd239b7abd0d552a7c1f15fd8e7d073379ddc0d80272d165b4160ed1e6b243` |
+| 270° | `bb1fc9626633c90db010e9a19982b67f002786b1c50ffaf43c7dcc30d13cf0b6` |
 
 ## Omarchy Theme
 
@@ -99,7 +167,9 @@ same frozen metrics as the preview and draws four rows in portrait 320 × 480 or
 a 2×2 grid in landscape 480 × 320. Rotations 0° and 180° use portrait;
 90° and 270° use landscape. Portrait catalogue themes accept only 0° and 180°;
 90° and 270° are rejected instead of being cropped. The layout is generated
-from the palette, so no raster background is read or overwritten.
+from the palette, so no raster background is read or overwritten. CPU and GPU
+show temperatures independently of utilization. GPU also labels its selected
+AMD or NVIDIA source; an unavailable field displays `--`.
 
 The built-in font is resolved through the pinned `FontIndex`; a missing,
 modified or substituted `RobotoMono-Regular.ttf` fails both the catalogue entry
@@ -280,6 +350,18 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 `--accent` in `#RRGGBB` form. Manual palettes below the RGB565 contrast
 threshold fail; system palettes fall back to white or black text.
 
+The continuous-output command is:
+
+```sh
+cargo run --locked --release --manifest-path helper/Cargo.toml -- \
+  stream --resources helper/resources --rotation 90 --brightness 50
+```
+
+It runs until SIGINT or SIGTERM. No profile is saved. The final summary reports
+completed full/changed bitmap bytes and frames, replacements and maximum
+sample-to-completion latency. See the [continuous output contract](../docs/turzx-transport.md#continuous-output-contract)
+for source intervals, cancellation, retry and budget limits.
+
 The control-frame command is:
 
 ```sh
@@ -319,5 +401,7 @@ require a tty.
 
 The helper includes deterministic PNG rendering, the fixed preview input,
 reference comparison, in-memory RGB565 verification, single-target discovery
-and one Revision A control frame. It does not include a profile, a service
-protocol, the Omarchy widget, continuous sensor updates or physical acceptance.
+a Revision A control frame, host/GPU sensors, changed-region output and the
+continuous `stream` command. It does not include a profile, a service protocol,
+the Omarchy widget or a package installer. Physical observations are reported
+separately from fixtures and pseudo-terminal checks.

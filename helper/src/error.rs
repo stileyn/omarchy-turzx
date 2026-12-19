@@ -6,6 +6,8 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     reason: String,
+    io_kind: Option<std::io::ErrorKind>,
+    incompatible: bool,
 }
 
 impl Error {
@@ -28,7 +30,35 @@ impl Error {
             reason.truncate(end);
             reason.push_str(ELLIPSIS);
         }
-        Self { reason }
+        Self {
+            reason,
+            io_kind: None,
+            incompatible: false,
+        }
+    }
+
+    #[must_use]
+    pub fn incompatible(reason: impl Into<String>) -> Self {
+        let mut failure = Self::new(reason);
+        failure.incompatible = true;
+        failure
+    }
+
+    #[must_use]
+    pub const fn is_incompatible(&self) -> bool {
+        self.incompatible
+    }
+
+    #[must_use]
+    pub fn from_io(reason: impl Into<String>, error: &std::io::Error) -> Self {
+        let mut failure = Self::new(reason);
+        failure.io_kind = Some(error.kind());
+        failure
+    }
+
+    #[must_use]
+    pub const fn io_kind(&self) -> Option<std::io::ErrorKind> {
+        self.io_kind
     }
 
     /// Returns the reason without any internal or environment paths.

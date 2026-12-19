@@ -15,6 +15,86 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn temperature_and_source_each_change_the_builtin_frame() -> Result<(), Box<dyn std::error::Error>>
+{
+    let metrics = Metrics::demo();
+    let base = render_omarchy(&resources(), Rotation::Deg90, original_palette(), &metrics)?;
+    let mut missing_cpu = metrics.clone();
+    missing_cpu.cpu_temperature_c = None;
+    let missing_cpu = render_omarchy(
+        &resources(),
+        Rotation::Deg90,
+        original_palette(),
+        &missing_cpu,
+    )?;
+    assert!(
+        base.image != missing_cpu.image,
+        "CPU temperature was not drawn"
+    );
+    let mut gpu_unavailable = metrics.clone();
+    gpu_unavailable.gpu_temperature_c = None;
+    let gpu_unavailable = render_omarchy(
+        &resources(),
+        Rotation::Deg90,
+        original_palette(),
+        &gpu_unavailable,
+    )?;
+    assert!(
+        base.image != gpu_unavailable.image,
+        "GPU temperature was not drawn"
+    );
+    for source in ["AMD", "unknown"] {
+        let mut selected = metrics.clone();
+        selected.gpu_source = Some(source.to_owned());
+        let selected =
+            render_omarchy(&resources(), Rotation::Deg90, original_palette(), &selected)?;
+        assert!(base.image != selected.image, "GPU source was not drawn");
+    }
+    Ok(())
+}
+
+#[test]
+fn degree_glyph_and_extreme_values_fit_without_overlapping_text()
+-> Result<(), Box<dyn std::error::Error>> {
+    let library = freetype::Library::init()?;
+    let face = library.new_face(resources().join("fonts/RobotoMono-Regular.ttf"), 0)?;
+    assert!(face.get_char_index('°' as usize).is_some());
+    for rotation in [
+        Rotation::Deg0,
+        Rotation::Deg90,
+        Rotation::Deg180,
+        Rotation::Deg270,
+    ] {
+        for value in [Some(100.0), None] {
+            let mut metrics = Metrics::demo();
+            metrics.cpu_percent = value;
+            metrics.gpu_percent = value;
+            metrics.memory_percent = value;
+            metrics.disk_percent = value;
+            metrics.cpu_temperature_c = value;
+            metrics.gpu_temperature_c = value;
+            metrics.gpu_source = Some("NVIDIA".to_owned());
+            let preview = render_omarchy(&resources(), rotation, original_palette(), &metrics)?;
+            for (index, rect) in preview.text_boxes.iter().enumerate() {
+                assert!(rect.x >= 0 && rect.y >= 0);
+                assert!(rect.right() <= i32::try_from(preview.image.width())?);
+                assert!(rect.bottom() <= i32::try_from(preview.image.height())?);
+                for other in preview.text_boxes.iter().skip(index + 1) {
+                    assert!(
+                        rect.right() <= other.x
+                            || other.right() <= rect.x
+                            || rect.bottom() <= other.y
+                            || other.bottom() <= rect.y,
+                        "{rotation:?}: {rect:?} overlaps {other:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn rotations_have_expected_dimensions_and_stay_inside_the_frame()
 -> Result<(), Box<dyn std::error::Error>> {
     for rotation in [
@@ -43,22 +123,22 @@ fn approved_omarchy_frames_have_pinned_rgb_hashes() -> Result<(), Box<dyn std::e
         (
             "0",
             Rotation::Deg0,
-            "cf3aa0b72f2de2d045fbe3e0c6e720cb22943c3f5e0d91809d81d8a7e154b495",
+            "76ac986bdba384f3f2d527551af6f50fa83efecf03a92606a3a06140b3a62d94",
         ),
         (
             "90",
             Rotation::Deg90,
-            "820e61ed0ca2d0d1e8f8a6bed8c4fce3ab9fc81c617ee1ba4a45b605eea0348b",
+            "a539ecd67024ef1cf9487455839ffa4dea0608cc6733d27db360fbd00e55cd36",
         ),
         (
             "180",
             Rotation::Deg180,
-            "9dc6641c6a15463cc7a274f858a5ef815df7fdb53ec33fed68c9ef0fb65dcdaa",
+            "e5dd239b7abd0d552a7c1f15fd8e7d073379ddc0d80272d165b4160ed1e6b243",
         ),
         (
             "270",
             Rotation::Deg270,
-            "a59df2847c7ab8e0dd3703ad1f9b957bdadfef492dddfcae7e5bb485dd5cacee",
+            "bb1fc9626633c90db010e9a19982b67f002786b1c50ffaf43c7dcc30d13cf0b6",
         ),
     ];
     for (label, rotation, expected_hash) in expected {
@@ -195,7 +275,7 @@ fn palettes_change_the_generated_frame() -> Result<(), Box<dyn std::error::Error
 #[test]
 fn missing_gpu_renders_without_a_gpu_value() -> Result<(), Box<dyn std::error::Error>> {
     let mut metrics = Metrics::demo();
-    metrics.gpu_available = false;
+    metrics.clear_gpu();
     let preview = render_omarchy(&resources(), Rotation::Deg0, original_palette(), &metrics)?;
     let base = render_omarchy(
         &resources(),
