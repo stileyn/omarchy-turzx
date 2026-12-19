@@ -39,11 +39,11 @@ examples, library choice and verification commands. Device selection, Rev A
 transport, access rules and the control image are described in
 [docs/turzx-transport.md](docs/turzx-transport.md).
 
-The planned continuous-output milestone is described in the
+Continuous local readings are available through `stream`; see the
 [continuous output contract](docs/turzx-transport.md#continuous-output-contract).
 It covers real readings, changed rectangles and recovery after USB or session
-changes. These capabilities are under development; deterministic previews and
-the existing single-frame command remain available.
+changes. Deterministic previews and the existing single-frame command remain
+available. Profiles and the QML interface are still under development.
 
 ## Theme Preview
 
@@ -103,8 +103,8 @@ the tty exclusive until the link is dropped. A narrow udev rule in
 `packaging/udev/70-omarchy-turzx.rules` grants the active seat access only to
 the target USB device and interface; installation requires administrator
 action. See [docs/turzx-transport.md](docs/turzx-transport.md) for the full
-device and access contract. Continuous updates and the widget remain future
-work.
+device and access contract. The `stream` command adds continuous updates;
+the widget remains future work.
 
 ## Contributing
 

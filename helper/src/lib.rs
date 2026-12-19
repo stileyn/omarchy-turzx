@@ -4,13 +4,14 @@
 //!
 //! The helper validates the closed catalogue, renders an RGB preview from a
 //! fixed snapshot and verifies the RGB565 frame path. The `push` command
-//! detects one TURZX and sends one control frame over its serial port. The
-//! library does not start sensors, run a service or use the network.
+//! detects one TURZX and sends one control frame over its serial port.
 
 pub mod catalog;
+pub mod controller;
 pub mod damage;
 pub mod device;
 pub mod error;
+pub(crate) mod events;
 mod fonts;
 pub mod gpu;
 pub mod image;
@@ -21,6 +22,7 @@ pub mod metrics;
 pub mod omarchy;
 pub mod preview;
 mod resources;
+pub mod stream;
 mod text;
 mod theme;
 pub mod transport;

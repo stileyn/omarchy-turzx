@@ -20,6 +20,9 @@ licenses below are checked by `cargo deny` and by the tests.
 | `procfs` | 0.18.0 | MIT OR Apache-2.0 | Typed host CPU and RAM readings |
 | `jiff` | 1.1.1 | Unlicense OR MIT | Local calendar time |
 | `nvml-wrapper` | 0.13.0 | MIT OR Apache-2.0 | Optional NVIDIA readings through NVML |
+| `udev` | 0.9.3 | MIT | Linux tty change subscriptions |
+| `dbus` | 0.9.12 | Apache-2.0 OR MIT | Logind session and sleep subscriptions |
+| `signal-hook` | 0.4.6 | Apache-2.0 OR MIT | Bounded stream shutdown on SIGINT/SIGTERM |
 
 The exact dependency graph is recorded in `helper/Cargo.lock`. Transitive
 licenses and advisories are checked with `cargo deny` and `cargo audit`. The

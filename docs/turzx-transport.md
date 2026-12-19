@@ -269,10 +269,10 @@ device untouched.
 
 ## Continuous Output Contract
 
-The next transport milestone adds continuous output of real local readings.
-The planned `stream` command accepts the resource root, rotation and brightness
-and displays the built-in Omarchy layout. The existing deterministic previews
-and single-frame `push` command keep their contracts. Profiles, the panel
+The `stream` command outputs real local readings. It accepts the resource root,
+rotation and brightness and displays the built-in Omarchy layout. The defaults
+are 90° and 50 %. The existing deterministic previews and single-frame `push`
+command keep their contracts. Profiles, the panel
 interface and package installation belong to later milestones.
 
 ### Metrics and Missing Readings
@@ -309,12 +309,17 @@ GPU label identifies the selected source.
 The sender owns the tty in one worker. Sampling and rendering publish one
 replaceable latest frame while one frame is being transmitted. Newer readings
 replace a waiting frame, so a slow link cannot accumulate a playback queue.
+Connection cancellation is a retained queue item, so cancellation arriving before
+a worker starts waiting still closes its previous tty. Termination closes the
+event receiver before joining sources; full event queues cannot block shutdown.
 
 On a new connection the helper revalidates the device and active local session,
 performs HELLO, applies screen-on, orientation and brightness, and sends the
 latest full frame. Afterwards it compares RGB565 pixels against the last
 successfully transmitted image and sends only changed rectangles. Repeating an
-unchanged snapshot sends no bitmap data. Shorter text clears the previous
+unchanged snapshot sends no bitmap data. Changes are grouped into 16×8-pixel
+tiles and merged into adjacent rectangles. All regions and their drains share
+one six-second frame deadline. Shorter text clears the previous
 digits because each comparison uses a fully rendered frame.
 
 Rectangle coordinates are logical layout coordinates with inclusive final
@@ -325,7 +330,9 @@ steady-state budget.
 
 USB, session and resume events trigger re-identification. Temporary transport
 errors close the link, discard partial output and retry after 1, 2, 4 and then
-8 seconds. Connection, resume and explicit retry events bypass that delay.
+8 seconds. Retry history resets only after a complete frame, including its
+drains; HELLO alone does not reset it. Connection, resume and explicit retry
+events bypass that delay.
 Permission and compatibility errors wait for conditions to change. Missing,
 ambiguous or inactive devices stop sensor sampling; only event subscriptions
 remain active. Resume resets CPU deltas even if the tty name did not change.
@@ -340,3 +347,22 @@ Verification uses fixed counters and clocks, independent optional readings,
 GPU awake/asleep fixtures, pseudo-terminals and deliberately slow or interrupted
 links. Hardware checks compare readings with their Linux sources and confirm
 GPU sleep, USB reconnect, session changes and resume separately from simulation.
+
+Run the stream as the active user after granting device access:
+
+```sh
+cargo run --locked --release --manifest-path helper/Cargo.toml -- \
+  stream --resources helper/resources --rotation 90 --brightness 50
+```
+
+Stop with Ctrl+C or SIGTERM. The command releases the tty without saving a
+profile. Its final summary separates full frames from changed frames and gives
+completed bitmap bytes, replaced waiting frames, maximum sample-to-completion
+latency and elapsed time. Control commands and incomplete writes are outside
+those bitmap totals. Record initial frames separately when calculating steady
+traffic. Idle time does not accumulate extra bandwidth credit.
+
+Linux builds need `pkg-config`, libudev and D-Bus development libraries in
+addition to the Rust toolchain. CI installs `libudev-dev`, `libdbus-1-dev` and
+`pkg-config` on its Ubuntu runner. Runtime operation needs libudev and libdbus;
+NVIDIA's NVML library is optional and is never bundled.

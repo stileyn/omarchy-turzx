@@ -35,9 +35,59 @@ fn run() -> Result<ExitCode, String> {
         "preview" => run_preview(arguments),
         "omarchy" => run_omarchy(arguments),
         "push" => run_push(arguments),
+        "stream" => run_stream(arguments),
         "verify" => run_verify(arguments),
         _ => Err(usage()),
     }
+}
+
+fn run_stream(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+    let mut resources = None;
+    let mut rotation = 90_i32;
+    let mut brightness = 50_u8;
+    let mut arguments = arguments;
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--resources" => {
+                resources = Some(PathBuf::from(next_value(&mut arguments, "--resources")?));
+            }
+            "--rotation" => {
+                rotation = next_value(&mut arguments, "--rotation")?
+                    .parse()
+                    .map_err(|_| "rotation must be an integer".to_owned())?;
+            }
+            "--brightness" => {
+                brightness = next_value(&mut arguments, "--brightness")?
+                    .parse()
+                    .map_err(|_| "brightness must be an integer".to_owned())?;
+            }
+            _ => return Err(format!("unknown option: {argument}")),
+        }
+    }
+    let resources = resources.ok_or_else(|| "--resources is required".to_owned())?;
+    let rotation = Rotation::parse(rotation).map_err(|error| error.to_string())?;
+    validate_brightness(brightness).map_err(|error| error.to_string())?;
+    let home = env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME is required".to_owned())?;
+    let stats = omarchy_turzx::stream::run(&omarchy_turzx::stream::StreamOptions {
+        resources,
+        home,
+        rotation,
+        brightness,
+    })
+    .map_err(|error| error.to_string())?;
+    println!(
+        "stream stopped: {} full frames ({} bytes), {} changed frames ({} bytes), {} replaced frames, max sample-to-send {} ms, elapsed {} ms",
+        stats.full_frames,
+        stats.full_bytes,
+        stats.changed_frames,
+        stats.steady_bytes,
+        stats.replaced_frames,
+        stats.maximum_latency.as_millis(),
+        stats.elapsed.as_millis()
+    );
+    Ok(ExitCode::SUCCESS)
 }
 
 fn run_catalog(arguments: impl Iterator<Item = String>) -> Result<ExitCode, String> {
@@ -442,7 +492,7 @@ fn next_value(
 }
 
 fn usage() -> String {
-    "usage: omarchy-turzx <catalog|preview|omarchy|push|verify> [options]".to_owned()
+    "usage: omarchy-turzx <catalog|preview|omarchy|push|stream|verify> [options]".to_owned()
 }
 
 #[cfg(test)]

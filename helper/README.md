@@ -35,7 +35,8 @@ zero is a measurement. They carry monotonic sampling times. Renderers keep their
 existing display units and draw `--` for unavailable fields. Calendar fields
 use Jiff and the system time zone; failure leaves those fields unavailable.
 Fixtures replace the proc/sysfs roots and clocks without reading host sensors.
-These APIs do not yet enable a continuous-output command.
+The `stream` command combines these APIs with event subscriptions and a
+bounded serial sender; catalogue and preview commands keep using fixed inputs.
 
 ## GPU Metrics
 
@@ -54,13 +55,21 @@ temperature to one per five seconds. Fixtures verify that suspended NVIDIA
 causes no NVML call. Hardware power behaviour requires separate observation;
 an active-state check alone does not prove that repeated queries permit sleep.
 
-The strict duplicate-dependency checks retain one narrow exception.
+The strict duplicate-dependency checks retain two narrow exceptions.
 `syn` 2.0.119 is required by `nvml-wrapper` 0.13.0 through
 `wrapcenum-derive`/`darling` and
 `thiserror-impl`, while `serde_derive` requires `syn` 3. Clippy permits only that
 crate name; cargo-deny skips only the exact old version for duplicate detection.
 Both versions still receive security and license checks. Remove both exceptions
 when the NVML wrapper's macros support `syn` 3; no dependency subtree is skipped.
+
+A second duplicate exception covers `windows-sys`: `udev` 0.9.3 requires
+the locked `io-lifetimes` 1.0.11, whose `cfg(windows)` dependency is
+`windows-sys` 0.48.0, while dbus/errno/rustix resolve to the locked 0.61.2.
+Neither version is in the Linux runtime.
+Clippy permits that crate name and cargo-deny skips only 0.48.0 for duplicate
+detection; security and license checks still cover both. Remove this exception
+when the udev/io-lifetimes chain supports the compatible newer Windows bindings.
 
 ## Catalogue Contract
 
@@ -338,6 +347,18 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 `--accent` in `#RRGGBB` form. Manual palettes below the RGB565 contrast
 threshold fail; system palettes fall back to white or black text.
 
+The continuous-output command is:
+
+```sh
+cargo run --locked --release --manifest-path helper/Cargo.toml -- \
+  stream --resources helper/resources --rotation 90 --brightness 50
+```
+
+It runs until SIGINT or SIGTERM. No profile is saved. The final summary reports
+completed full/changed bitmap bytes and frames, replacements and maximum
+sample-to-completion latency. See the [continuous output contract](../docs/turzx-transport.md#continuous-output-contract)
+for source intervals, cancellation, retry and budget limits.
+
 The control-frame command is:
 
 ```sh
@@ -377,5 +398,7 @@ require a tty.
 
 The helper includes deterministic PNG rendering, the fixed preview input,
 reference comparison, in-memory RGB565 verification, single-target discovery
-and one Revision A control frame. It does not include a profile, a service
-protocol, the Omarchy widget, continuous sensor updates or physical acceptance.
+a Revision A control frame, host/GPU sensors, changed-region output and the
+continuous `stream` command. It does not include a profile, a service protocol,
+the Omarchy widget or a package installer. Physical observations are reported
+separately from fixtures and pseudo-terminal checks.

@@ -168,7 +168,9 @@ impl SerialLink {
                 OFlag::O_NOCTTY.bits() | OFlag::O_CLOEXEC.bits() | OFlag::O_NONBLOCK.bits(),
             )
             .open(path)
-            .map_err(|error| Error::new(format!("cannot open {}: {error}", path.display())))?;
+            .map_err(|error| {
+                Error::from_io(format!("cannot open {}: {error}", path.display()), &error)
+            })?;
         let locked = Arc::new(
             Flock::lock(file, FlockArg::LockExclusiveNonblock)
                 .map_err(|(_, error)| Error::new(format!("serial port is busy: {error}")))?,
@@ -489,9 +491,9 @@ impl<L: Link> RevA<L> {
             ReadOutcome::Short => Err(Error::new("short HELLO response")),
             ReadOutcome::Complete if response == [0x01; 6] => Ok(Hello::UsbMonitor35),
             ReadOutcome::Complete if response == [0x02; 6] || response == [0x03; 6] => {
-                Err(Error::new("TURZX reports a non-3.5-inch panel"))
+                Err(Error::incompatible("TURZX reports a non-3.5-inch panel"))
             }
-            ReadOutcome::Complete => Err(Error::new("unknown HELLO response")),
+            ReadOutcome::Complete => Err(Error::incompatible("unknown HELLO response")),
         }
     }
 
