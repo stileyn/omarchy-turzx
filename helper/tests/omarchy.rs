@@ -195,7 +195,7 @@ fn palettes_change_the_generated_frame() -> Result<(), Box<dyn std::error::Error
 #[test]
 fn missing_gpu_renders_without_a_gpu_value() -> Result<(), Box<dyn std::error::Error>> {
     let mut metrics = Metrics::demo();
-    metrics.gpu_available = false;
+    metrics.clear_gpu();
     let preview = render_omarchy(&resources(), Rotation::Deg0, original_palette(), &metrics)?;
     let base = render_omarchy(
         &resources(),

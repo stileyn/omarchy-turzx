@@ -369,10 +369,10 @@ mod tests {
 
     fn metrics_with(value: f64) -> Metrics {
         let mut metrics = Metrics::demo();
-        metrics.cpu_percent = value;
-        metrics.gpu_percent = value;
-        metrics.memory_percent = value;
-        metrics.disk_percent = value;
+        metrics.cpu_percent = Some(value);
+        metrics.gpu_percent = Some(value);
+        metrics.memory_percent = Some(value);
+        metrics.disk_percent = Some(value);
         metrics
     }
 
@@ -431,7 +431,7 @@ mod tests {
         let font =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/fonts/RobotoMono-Regular.ttf");
         let mut metrics = Metrics::demo();
-        metrics.gpu_available = false;
+        metrics.clear_gpu();
         for rotation in [Rotation::Deg0, Rotation::Deg90] {
             let (frame, _) = render(&metrics, rotation, original_palette(), &font)?;
             let gpu = bar_rect(rotation, 1);

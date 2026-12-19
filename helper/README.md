@@ -3,8 +3,39 @@
 The helper is a Cargo package that becomes the single user process behind
 the Omarchy plugin. It provides the local theme catalogue, deterministic PNG
 previews and a `push` command that sends one control frame to a detected TURZX.
-The catalogue and preview paths do not open a serial port. The helper does not
-start a service, collect real sensor data or use the network.
+The catalogue and preview paths do not open a serial port or collect sensors.
+The helper does not start a service or use the network.
+
+## Host Metrics
+
+The host sampler accepts an explicit monotonic clock and a wall clock. CPU and
+RAM update at most once per second; CPU temperature and the home filesystem
+update at most once every five seconds. Missed intervals are skipped. Resetting
+after sleep clears the CPU history and starts fresh sampling deadlines. A CPU
+percentage needs two valid counter snapshots; an unreadable or reset counter
+clears the previous interval instead of producing a stale percentage.
+
+`procfs` reads typed `/proc/stat` and `/proc/meminfo` records. CPU utilization
+uses the changes in user, nice, system, idle, iowait, irq, softirq and steal;
+guest counters are already included in user/nice and are not added again. RAM
+uses `MemTotal - MemAvailable`. Missing `MemAvailable` is unavailable data,
+without an estimate from cache or free memory. CPU frequency is the mean of
+readable cpufreq policy `scaling_cur_freq` values, converted from kHz to MHz.
+
+CPU temperature comes from a CPU hwmon driver (`k10temp`, `zenpower` or
+`coretemp`), preferring Tctl, then Tdie, package and core labels. An ACPI sensor
+is not substituted. A faulted, disabled, missing or malformed temperature is
+unavailable. The filesystem containing the supplied home directory is measured
+with `statvfs`: used space is total minus free blocks, while free space reports
+blocks available to the user. Reserved blocks therefore need not make used and
+available space add up to the total.
+
+Snapshots store bytes and degrees Celsius with independent optional values;
+zero is a measurement. They carry monotonic sampling times. Renderers keep their
+existing display units and draw `--` for unavailable fields. Calendar fields
+use Jiff and the system time zone; failure leaves those fields unavailable.
+Fixtures replace the proc/sysfs roots and clocks without reading host sensors.
+These APIs do not yet enable a continuous-output command.
 
 ## Catalogue Contract
 

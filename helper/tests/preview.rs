@@ -213,16 +213,16 @@ fn rejects_an_unknown_theme() {
 
 fn with_percentages(base: &Metrics, value: f64) -> Metrics {
     let mut metrics = base.clone();
-    metrics.cpu_percent = value;
-    metrics.gpu_percent = value;
-    metrics.gpu_memory_percent = value;
-    metrics.memory_percent = value;
-    metrics.disk_percent = value;
+    metrics.cpu_percent = Some(value);
+    metrics.gpu_percent = Some(value);
+    metrics.gpu_memory_percent = Some(value);
+    metrics.memory_percent = Some(value);
+    metrics.disk_percent = Some(value);
     metrics
 }
 
 fn without_gpu(base: &Metrics) -> Metrics {
     let mut metrics = base.clone();
-    metrics.gpu_available = false;
+    metrics.clear_gpu();
     metrics
 }
