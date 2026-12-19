@@ -8,11 +8,13 @@
 //! library does not start sensors, run a service or use the network.
 
 pub mod catalog;
+pub mod damage;
 pub mod device;
 pub mod error;
 mod fonts;
 pub mod gpu;
 pub mod image;
+pub mod latest;
 pub mod layout;
 mod limits;
 pub mod metrics;

@@ -24,7 +24,7 @@ use nix::unistd::{read, write};
 use rustix::termios::{ioctl_tiocexcl, ioctl_tiocnxcl};
 
 use crate::error::Error;
-use crate::image::RgbImage;
+use crate::image::{Rect, RgbImage};
 
 const COMMAND_HELLO: u8 = 69;
 const COMMAND_SCREEN_OFF: u8 = 108;
@@ -562,16 +562,55 @@ impl<L: Link> RevA<L> {
     }
 
     fn frame_with_deadline(&mut self, image: &RgbImage, timeout: Duration) -> Result<(), Error> {
+        let width =
+            i32::try_from(self.width).map_err(|_| Error::new("panel width is too large"))?;
+        let height =
+            i32::try_from(self.height).map_err(|_| Error::new("panel height is too large"))?;
+        self.region_until(
+            image,
+            Rect::new(0, 0, width, height),
+            Instant::now() + timeout,
+        )
+    }
+
+    #[doc = include_str!("../docs/region.md")]
+    pub fn region(&mut self, image: &RgbImage, rect: Rect) -> Result<(), Error> {
+        self.region_until(image, rect, Instant::now() + OPERATION_TIMEOUT)
+    }
+
+    pub(crate) fn region_until(
+        &mut self,
+        image: &RgbImage,
+        rect: Rect,
+        deadline: Instant,
+    ) -> Result<(), Error> {
         if image.width() != self.width || image.height() != self.height {
             return Err(Error::new("control image does not match panel dimensions"));
         }
+        let right = rect.x.checked_add(rect.width);
+        let bottom = rect.y.checked_add(rect.height);
+        if rect.x < 0
+            || rect.y < 0
+            || rect.width <= 0
+            || rect.height <= 0
+            || right
+                .and_then(|right| u32::try_from(right).ok())
+                .is_none_or(|right| right > self.width || right > 1024)
+            || bottom
+                .and_then(|bottom| u32::try_from(bottom).ok())
+                .is_none_or(|bottom| bottom > self.height || bottom > 1024)
+        {
+            return Err(Error::new("bitmap region is outside the panel"));
+        }
+        let cropped = image.crop(rect.x, rect.y, rect.width, rect.height)?;
+        let x0 = u16::try_from(rect.x).map_err(|_| Error::new("invalid bitmap x"))?;
+        let y0 = u16::try_from(rect.y).map_err(|_| Error::new("invalid bitmap y"))?;
         let x1 =
-            u16::try_from(self.width - 1).map_err(|_| Error::new("panel width is too large"))?;
-        let y1 =
-            u16::try_from(self.height - 1).map_err(|_| Error::new("panel height is too large"))?;
-        let deadline = Instant::now() + timeout;
-        self.command(COMMAND_BITMAP, 0, 0, x1, y1, deadline)?;
-        let payload = crate::preview::encode_rgb565(image);
+            u16::try_from(rect.right() - 1).map_err(|_| Error::new("invalid bitmap right edge"))?;
+        let y1 = u16::try_from(rect.bottom() - 1)
+            .map_err(|_| Error::new("invalid bitmap bottom edge"))?;
+        self.command(COMMAND_BITMAP, x0, y0, x1, y1, deadline)?;
+        let payload = crate::preview::encode_rgb565(&cropped);
         let chunk_size = usize::try_from(self.width)
             .ok()
             .and_then(|width| width.checked_mul(8))
