@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::path::Path;
 use std::time::Duration;
 
 use crate::device::Device;
@@ -50,7 +51,7 @@ impl Controller {
     }
 
     pub fn sleep(&mut self, sleeping: bool) {
-        if self.sleeping != Some(sleeping) {
+        if !sleeping || self.sleeping != Some(sleeping) {
             self.invalidate();
             self.sleeping = Some(sleeping);
             self.attempts = 0;
@@ -63,6 +64,12 @@ impl Controller {
             self.target = target;
         }
         self.retry_at = None;
+    }
+
+    pub fn removed(&mut self, tty: &Path) {
+        if self.target.as_ref().is_some_and(|target| target.tty == tty) {
+            self.invalidate();
+        }
     }
 
     pub const fn connected(&mut self, generation: u64) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::os::fd::AsFd;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
@@ -18,7 +19,11 @@ use crate::error::Error;
 
 #[derive(Clone, Debug)]
 pub enum Event {
-    Usb,
+    Recheck,
+    Usb {
+        action: udev::EventType,
+        tty: PathBuf,
+    },
     Session(bool),
     Sleep(bool),
     Stop,
@@ -88,7 +93,7 @@ fn usb_events(stop: &AtomicBool, sender: &SyncSender<Event>) -> Result<(), Error
         .and_then(|builder| builder.match_subsystem("tty"))
         .and_then(udev::MonitorBuilder::listen)
         .map_err(|error| Error::new(format!("cannot subscribe to USB events: {error}")))?;
-    publish(sender, Event::Usb, stop)?;
+    publish(sender, Event::Recheck, stop)?;
     while !stop.load(Ordering::Acquire) {
         let mut fds = [PollFd::new(socket.as_fd(), PollFlags::POLLIN)];
         match poll(&mut fds, 500_u16) {
@@ -96,8 +101,19 @@ fn usb_events(stop: &AtomicBool, sender: &SyncSender<Event>) -> Result<(), Error
             Err(nix::errno::Errno::EINTR) => continue,
             Err(error) => return Err(Error::new(format!("USB event poll failed: {error}"))),
         }
-        for _ in socket.iter() {
-            publish(sender, Event::Usb, stop)?;
+        for event in socket.iter() {
+            let tty = event.devnode().map_or_else(
+                || PathBuf::from("/dev").join(event.sysname()),
+                PathBuf::from,
+            );
+            publish(
+                sender,
+                Event::Usb {
+                    action: event.event_type(),
+                    tty,
+                },
+                stop,
+            )?;
         }
     }
     Ok(())
@@ -223,7 +239,7 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let stop = Arc::new(AtomicBool::new(false));
         let (sender, receiver) = mpsc::sync_channel(1);
-        sender.send(Event::Usb)?;
+        sender.send(Event::Recheck)?;
         let (ready, waiting) = mpsc::sync_channel(1);
         let source_stop = Arc::clone(&stop);
         let worker = thread::spawn(move || {
@@ -242,7 +258,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         assert!(matches!(
             receiver.recv_timeout(Duration::from_secs(1))?,
-            Event::Usb
+            Event::Recheck
         ));
         Ok(())
     }

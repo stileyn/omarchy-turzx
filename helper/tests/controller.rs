@@ -118,3 +118,38 @@ fn a_hello_success_does_not_reset_retry_backoff_until_a_complete_frame() {
     state.failed(state.generation(), true, now);
     assert_eq!(state.retry_at(), Some(now + Duration::from_secs(1)));
 }
+
+#[test]
+fn a_removed_target_reused_with_the_same_name_requires_a_new_full_connection() {
+    let mut state = Controller::default();
+    state.session(true);
+    state.sleep(false);
+    state.device(Some(target(0)));
+    let original = state.generation();
+    state.connected(original);
+    state.removed(&PathBuf::from("/dev/ttyACM1"));
+    assert_eq!(state.generation(), original);
+    assert!(state.can_sample());
+    state.removed(&PathBuf::from("/dev/ttyACM0"));
+    state.device(Some(target(0)));
+    assert_ne!(state.generation(), original);
+    assert!(!state.can_sample());
+    state.connected(original);
+    assert!(!state.can_sample());
+    state.connected(state.generation());
+    assert!(state.can_sample());
+}
+
+#[test]
+fn a_resume_without_a_suspend_signal_still_discards_the_old_connection() {
+    let mut state = Controller::default();
+    state.session(true);
+    state.sleep(false);
+    state.device(Some(target(0)));
+    let original = state.generation();
+    state.connected(original);
+    state.sleep(false);
+    state.device(Some(target(0)));
+    assert_ne!(state.generation(), original);
+    assert!(!state.can_sample());
+}

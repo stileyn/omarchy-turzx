@@ -336,6 +336,10 @@ events bypass that delay.
 Permission and compatibility errors wait for conditions to change. Missing,
 ambiguous or inactive devices stop sensor sampling; only event subscriptions
 remain active. Resume resets CPU deltas even if the tty name did not change.
+Removal of the selected tty invalidates the connection even when a queued add
+event has already reused its name and device number. Removing an unrelated tty
+preserves the current connection. A resume signal also invalidates the baseline
+when its preceding suspend signal was missed.
 
 A reconnect never continues a partially transmitted frame. It revalidates the
 connection and sends the newest full image instead of queued intermediate

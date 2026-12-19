@@ -243,7 +243,13 @@ impl LoopState {
 
     fn handle(&mut self, event: Event, now: Duration) -> Result<bool, Error> {
         match event {
-            Event::Usb => self.reconcile(),
+            Event::Recheck => self.reconcile(),
+            Event::Usb { action, tty } => {
+                if action == udev::EventType::Remove {
+                    self.controller.removed(&tty);
+                }
+                self.reconcile();
+            }
             Event::Session(active) => {
                 self.controller.session(active);
                 self.reconcile();
