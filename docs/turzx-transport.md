@@ -370,3 +370,33 @@ Linux builds need `pkg-config`, libudev and D-Bus development libraries in
 addition to the Rust toolchain. CI installs `libudev-dev`, `libdbus-1-dev` and
 `pkg-config` on its Ubuntu runner. Runtime operation needs libudev and libdbus;
 NVIDIA's NVML library is optional and is never bundled.
+
+### Hardware Smoke Test
+
+On December 19, 2026, a Release build ran the built-in layout at 90° and 50 %
+brightness for 45.055 seconds on one Linux stand. It completed one initial
+307,206-byte bitmap and 39 changed updates totalling 190,880 bytes, with no
+reported serial error or replaced waiting frame. Changed traffic averaged
+4.24 kB/s and 0.87 updates/s over the whole trial; the initial bitmap is counted
+separately. Maximum sample-to-completion latency was 1.947 seconds, including
+the initial image. SIGTERM stopped the helper and released its port.
+
+Child CPU time measured immediately around the helper process was 0.984 seconds,
+about 2.18 % of one core over the trial. One-second samples of its own
+`/proc/<pid>/status` and `smaps_rollup` gave median RSS 14.37 MiB and median PSS
+9.53 MiB; maximum sampled RSS was 35.53 MiB and maximum PSS 30.68 MiB. These
+figures include startup and are measurements of this stand, without a matched
+Python or shell-overhead comparison.
+
+The temporary target rule was removed after the test. The complete original
+ACLs of the target and an unrelated serial port, node identities and groups
+were verified unchanged; no process retained the target port. Before access was
+granted, a separate run waited on one permission error, wrote zero bitmap bytes
+and stopped on SIGTERM.
+
+A separate 15-sample sensor probe selected NVIDIA, which was active before and
+after every sample. This does not verify that sampling permits the card to
+enter sleep. Physical cable reconnect,
+session switching and suspend/resume also remain outstanding. Their automated
+fixtures and pseudo-terminal results are separate from physical acceptance.
+Visual acceptance of the live screen remains outstanding.

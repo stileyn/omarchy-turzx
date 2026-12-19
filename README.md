@@ -94,7 +94,8 @@ The first target is a 320 × 480 TURZX Rev A display with USB ID `1a86:5722`,
 USB serial `USB35INCHIPSV2`, product `UsbMonitor`, CDC ACM interface `00` and
 driver `cdc_acm`. The USB ID alone does not establish compatibility. Detection
 also requires an active local session, the exact sysfs identity and a single
-match. Physical testing is still pending.
+match. A live-output smoke test passed; physical reconnect, session switching,
+suspend/resume and suspended-GPU acceptance remain outstanding.
 
 The display uses its USB CDC serial interface. The Omarchy interface stays in
 QML and talks to one user process over stdin and stdout. The `push` command
