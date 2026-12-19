@@ -19,6 +19,7 @@ serde-saphyr = { version = "=3.0.0", default-features = false, features = ["dese
 sha2 = "=0.11.3"
 procfs = { version = "=0.18.0", default-features = false }
 jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tz-fat"] }
+nvml-wrapper = "=0.13.0"
 
 [lints.rust]
 unsafe_code = "forbid"

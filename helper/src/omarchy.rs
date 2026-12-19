@@ -229,6 +229,25 @@ pub fn render(
         let Some(rect) = cells.get(index).copied() else {
             continue;
         };
+        let detail = match metric {
+            Metric::CpuPercent => {
+                let temperature = Metric::CpuTemperature.read(metrics);
+                Some(format!("{}{}", temperature.text, temperature.unit))
+            }
+            Metric::GpuPercent => {
+                let temperature = Metric::GpuTemperature.read(metrics);
+                let source = match metrics.gpu_source.as_deref() {
+                    Some("AMD") => "AMD",
+                    Some("NVIDIA") => "NVIDIA",
+                    _ => "--",
+                };
+                Some(format!(
+                    "{source}  {}{}",
+                    temperature.text, temperature.unit
+                ))
+            }
+            _ => None,
+        };
         draw_cell(
             &mut frame,
             &library,
@@ -237,6 +256,7 @@ pub fn render(
             rect,
             label,
             &metric.read(metrics),
+            detail.as_deref(),
             &mut boxes,
         )?;
     }
@@ -258,7 +278,7 @@ pub fn built_in_summary() -> ThemeSummary {
         orientation: "portrait/landscape".to_owned(),
         images: 0,
         texts: 4,
-        views: 8,
+        views: 10,
     }
 }
 
@@ -301,6 +321,7 @@ fn draw_cell(
     rect: Rect,
     label: &str,
     reading: &MetricReading,
+    detail: Option<&str>,
     boxes: &mut Vec<Rect>,
 ) -> Result<(), Error> {
     let label_style = TextStyle {
@@ -338,6 +359,21 @@ fn draw_cell(
     };
     if let Some(rect) = text::draw_text(library, frame, &value, &value_style, None, None)?.painted {
         boxes.push(rect);
+    }
+
+    if let Some(detail) = detail {
+        let detail_style = TextStyle {
+            x: rect.x,
+            y: rect.y + 48,
+            font_size: 22,
+            anchor: "lt".to_owned(),
+            ..label_style
+        };
+        if let Some(rect) =
+            text::draw_text(library, frame, detail, &detail_style, None, None)?.painted
+        {
+            boxes.push(rect);
+        }
     }
 
     let bar_y = rect.y + rect.height - 22;

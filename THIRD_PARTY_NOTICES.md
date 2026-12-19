@@ -15,10 +15,18 @@ licenses below are checked by `cargo deny` and by the tests.
 | `freetype-rs` | 0.38.0 | MIT | Text metrics and glyph rasterization |
 | `freetype-sys` | 0.23.0 | MIT | Bundled FreeType bindings |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | Pinned font hashes |
+| `nix` | 0.32.0 | MIT | POSIX terminal, polling and filesystem interfaces |
+| `rustix` | 1.1.6 | Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT | Safe tty exclusivity calls |
+| `procfs` | 0.18.0 | MIT OR Apache-2.0 | Typed host CPU and RAM readings |
+| `jiff` | 1.1.1 | Unlicense OR MIT | Local calendar time |
+| `nvml-wrapper` | 0.13.0 | MIT OR Apache-2.0 | Optional NVIDIA readings through NVML |
 
 The exact dependency graph is recorded in `helper/Cargo.lock`. Transitive
 licenses and advisories are checked with `cargo deny` and `cargo audit`. The
-build has no native controller, GUI or network client dependency.
+build has no GUI or network client dependency. The NVML wrapper loads the
+system's NVIDIA management library at runtime through `libloading` 0.8.9 (ISC);
+the proprietary driver is not bundled. Missing NVML leaves AMD available as a
+fallback. The crate source retains the ISC copyright and permission notice.
 
 ## FreeType
 

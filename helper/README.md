@@ -37,6 +37,31 @@ use Jiff and the system time zone; failure leaves those fields unavailable.
 Fixtures replace the proc/sysfs roots and clocks without reading host sensors.
 These APIs do not yet enable a continuous-output command.
 
+## GPU Metrics
+
+GPU selection inspects DRM devices in a stable PCI order, preferring an active
+NVIDIA device with working NVML, then an active AMD device. The device's
+`power/runtime_status` must say `active` before NVML initialization or sensor
+reads. Suspended or unknown states are skipped. Missing NVML falls back to AMD;
+GPU values always belong to one selected device. A source change drops the
+cached temperature immediately.
+
+NVIDIA readings use `nvml-wrapper` with `NO_ATTACH` during initialization and
+release the NVML handle after each sample. Utilization, memory and temperature
+can fail independently. AMD uses `gpu_busy_percent`, VRAM byte counts and its
+own hwmon temperature. Fast readings are limited to one sample per second and
+temperature to one per five seconds. Fixtures verify that suspended NVIDIA
+causes no NVML call. Hardware power behaviour requires separate observation;
+an active-state check alone does not prove that repeated queries permit sleep.
+
+The strict duplicate-dependency checks retain one narrow exception.
+`syn` 2.0.119 is required by `nvml-wrapper` 0.13.0 through
+`wrapcenum-derive`/`darling` and
+`thiserror-impl`, while `serde_derive` requires `syn` 3. Clippy permits only that
+crate name; cargo-deny skips only the exact old version for duplicate detection.
+Both versions still receive security and license checks. Remove both exceptions
+when the NVML wrapper's macros support `syn` 3; no dependency subtree is skipped.
+
 ## Catalogue Contract
 
 `resources/catalog.yaml` is the complete list of installed themes. Each entry
@@ -112,16 +137,16 @@ These are approved frames, not replacements for the independent reference
 PNGs. The original references remain the migration inputs and are never
 rewritten from the renderer output.
 
-The architect visually approved the four current Omarchy frames at revision
-`8d8ff77c3b411c93403a4398464ea00dc75daa0b`. Their decoded RGB hashes are
+The architect visually approved the four current Omarchy frames with CPU/GPU
+temperatures and the GPU source on December 19, 2026. Their decoded RGB hashes are
 pinned in the same regression test:
 
 | Rotation | SHA-256 |
 | --- | --- |
-| 0° | `cf3aa0b72f2de2d045fbe3e0c6e720cb22943c3f5e0d91809d81d8a7e154b495` |
-| 90° | `820e61ed0ca2d0d1e8f8a6bed8c4fce3ab9fc81c617ee1ba4a45b605eea0348b` |
-| 180° | `9dc6641c6a15463cc7a274f858a5ef815df7fdb53ec33fed68c9ef0fb65dcdaa` |
-| 270° | `a59df2847c7ab8e0dd3703ad1f9b957bdadfef492dddfcae7e5bb485dd5cacee` |
+| 0° | `76ac986bdba384f3f2d527551af6f50fa83efecf03a92606a3a06140b3a62d94` |
+| 90° | `a539ecd67024ef1cf9487455839ffa4dea0608cc6733d27db360fbd00e55cd36` |
+| 180° | `e5dd239b7abd0d552a7c1f15fd8e7d073379ddc0d80272d165b4160ed1e6b243` |
+| 270° | `bb1fc9626633c90db010e9a19982b67f002786b1c50ffaf43c7dcc30d13cf0b6` |
 
 ## Omarchy Theme
 
@@ -130,7 +155,9 @@ same frozen metrics as the preview and draws four rows in portrait 320 × 480 or
 a 2×2 grid in landscape 480 × 320. Rotations 0° and 180° use portrait;
 90° and 270° use landscape. Portrait catalogue themes accept only 0° and 180°;
 90° and 270° are rejected instead of being cropped. The layout is generated
-from the palette, so no raster background is read or overwritten.
+from the palette, so no raster background is read or overwritten. CPU and GPU
+show temperatures independently of utilization. GPU also labels its selected
+AMD or NVIDIA source; an unavailable field displays `--`.
 
 The built-in font is resolved through the pinned `FontIndex`; a missing,
 modified or substituted `RobotoMono-Regular.ttf` fails both the catalogue entry

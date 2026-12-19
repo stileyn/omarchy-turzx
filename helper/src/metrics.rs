@@ -213,7 +213,11 @@ impl<S: ReadingSource> HostSampler<S> {
     }
 }
 
-fn next_deadline(previous: Option<Duration>, now: Duration, interval: Duration) -> Duration {
+pub(crate) fn next_deadline(
+    previous: Option<Duration>,
+    now: Duration,
+    interval: Duration,
+) -> Duration {
     let Some(previous) = previous else {
         return now.saturating_add(interval);
     };
@@ -228,7 +232,7 @@ fn next_deadline(previous: Option<Duration>, now: Duration, interval: Duration) 
     clippy::cast_precision_loss,
     reason = "percentages divide native 64-bit counters into bounded floating point ratios"
 )]
-fn fraction(part: u64, total: u64) -> Option<f64> {
+pub(crate) fn fraction(part: u64, total: u64) -> Option<f64> {
     if total == 0 || part > total {
         return None;
     }

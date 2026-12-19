@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod device;
 pub mod error;
 mod fonts;
+pub mod gpu;
 pub mod image;
 pub mod layout;
 mod limits;

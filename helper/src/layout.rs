@@ -114,6 +114,8 @@ pub struct Metrics {
     pub sampled_at: Duration,
     pub slow_sampled_at: Option<Duration>,
     pub gpu_source: Option<String>,
+    pub gpu_sampled_at: Option<Duration>,
+    pub gpu_temperature_sampled_at: Option<Duration>,
     pub cpu_percent: Option<f64>,
     pub cpu_frequency_mhz: Option<f64>,
     pub cpu_temperature_c: Option<f64>,
@@ -138,6 +140,7 @@ impl Metrics {
     #[must_use]
     pub fn demo() -> Self {
         Self {
+            gpu_source: Some("NVIDIA".to_owned()),
             cpu_percent: Some(50.0),
             cpu_frequency_mhz: Some(2400.0),
             cpu_temperature_c: Some(67.3),
@@ -161,6 +164,8 @@ impl Metrics {
 
     pub fn clear_gpu(&mut self) {
         self.gpu_source = None;
+        self.gpu_sampled_at = None;
+        self.gpu_temperature_sampled_at = None;
         self.gpu_percent = None;
         self.gpu_memory_percent = None;
         self.gpu_memory_used_bytes = None;
