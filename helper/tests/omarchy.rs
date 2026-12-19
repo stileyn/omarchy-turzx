@@ -90,6 +90,46 @@ fn every_omarchy_rotation_survives_rgb565() -> Result<(), Box<dyn std::error::Er
 }
 
 #[test]
+fn opposite_orientation_frames_are_180_degree_turns() -> Result<(), Box<dyn std::error::Error>> {
+    let portrait = render_omarchy(
+        &resources(),
+        Rotation::Deg0,
+        original_palette(),
+        &Metrics::demo(),
+    )?;
+    let reverse_portrait = render_omarchy(
+        &resources(),
+        Rotation::Deg180,
+        original_palette(),
+        &Metrics::demo(),
+    )?;
+    assert_eq!(reverse_portrait.image, portrait.image.rotate(180)?);
+
+    let landscape = render_omarchy(
+        &resources(),
+        Rotation::Deg90,
+        original_palette(),
+        &Metrics::demo(),
+    )?;
+    let reverse_landscape = render_omarchy(
+        &resources(),
+        Rotation::Deg270,
+        original_palette(),
+        &Metrics::demo(),
+    )?;
+    assert_eq!(reverse_landscape.image, landscape.image.rotate(180)?);
+    Ok(())
+}
+
+#[test]
+fn mounting_rotation_selects_the_host_layout() {
+    assert_eq!(Rotation::Deg0.render_rotation(), Rotation::Deg0);
+    assert_eq!(Rotation::Deg90.render_rotation(), Rotation::Deg90);
+    assert_eq!(Rotation::Deg180.render_rotation(), Rotation::Deg0);
+    assert_eq!(Rotation::Deg270.render_rotation(), Rotation::Deg90);
+}
+
+#[test]
 fn original_palette_meets_the_contrast_threshold() {
     let palette = original_palette();
     assert!(contrast_ratio(palette.background, palette.text) >= CONTRAST_THRESHOLD);

@@ -3,10 +3,12 @@
 //! Local theme catalogue and deterministic preview for Omarchy TURZX.
 //!
 //! The helper validates the closed catalogue, renders an RGB preview from a
-//! fixed snapshot and verifies the RGB565 frame path in memory. It does not
-//! touch a display, real sensors or the network.
+//! fixed snapshot and verifies the RGB565 frame path. The `push` command
+//! detects one TURZX and sends one control frame over its serial port. The
+//! library does not start sensors, run a service or use the network.
 
 pub mod catalog;
+pub mod device;
 pub mod error;
 mod fonts;
 pub mod image;
@@ -17,6 +19,7 @@ pub mod preview;
 mod resources;
 mod text;
 mod theme;
+pub mod transport;
 
 pub use catalog::{Catalog, CatalogEntry};
 pub use error::Error;

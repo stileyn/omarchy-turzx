@@ -11,6 +11,8 @@ publish = false
 [dependencies]
 freetype-rs = { version = "=0.38.0", features = ["bundled"] }
 imagesize = { version = "=0.15.0", default-features = false, features = ["png"] }
+nix = { version = "=0.32.0", features = ["fs", "poll", "term", "user"] }
+rustix = { version = "=1.1.6", features = ["termios"] }
 png = "=0.18.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde-saphyr = { version = "=3.0.0", default-features = false, features = ["deserialize"] }

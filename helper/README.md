@@ -1,9 +1,10 @@
 # Rust Helper
 
 The helper is a Cargo package that becomes the single user process behind
-the Omarchy plugin. This milestone covers the local theme catalogue and
-deterministic PNG previews. It does not start a service, open `/dev/tty*`,
-collect real sensor data or use the network.
+the Omarchy plugin. It provides the local theme catalogue, deterministic PNG
+previews and a `push` command that sends one control frame to a detected TURZX.
+The catalogue and preview paths do not open a serial port. The helper does not
+start a service, collect real sensor data or use the network.
 
 ## Catalogue Contract
 
@@ -104,6 +105,37 @@ The built-in font is resolved through the pinned `FontIndex`; a missing,
 modified or substituted `RobotoMono-Regular.ttf` fails both the catalogue entry
 and the preview with its checksum reason.
 
+For device access, discovery requires the exact sysfs identity and an active
+local session. The opened tty is locked with `flock` and kernel `TIOCEXCL`, and
+`fstat` checks the device number before any terminal settings are applied.
+Dropping the link clears exclusivity with `TIOCNXCL`, so the next run can open
+the port even if an old descriptor lingered. After opening and before applying
+terminal settings, all D1 sysfs fields are re-read and compared with the
+selected USB identity, then HELLO is sent. The udev rule matches the USB device
+itself for the ModemManager ignore flag and uses the tty's own
+`ID_VENDOR_ID`, `ID_MODEL_ID`, `ID_SERIAL_SHORT`, `ID_USB_INTERFACE_NUM`,
+`ID_USB_DRIVER` and `ID_MODEL` properties for `uaccess`, so VID/PID and other
+conditions are not taken from different parents.
+Verify with `udevadm test -D packaging/udev /sys/class/tty/ttyACM0`; install and
+rollback trigger only that target path. Rollback deletes the rule first;
+removing it can leave an existing `uaccess` ACL. Follow the
+[access rollback procedure](../docs/turzx-transport.md#ownership-and-access):
+save the original ACL and mask, verify the device and unchanged grant before
+restoring it, and preserve pre-existing user and group access. HELLO
+discards stale input, waits up to one second for the first byte, and completes a
+started response within six seconds with one second of progress at most.
+Silence is accepted only after exact D1 validation; short, unknown and non-3.5
+responses are errors. The port is configured explicitly for 115200 8N1 with
+RTS/CTS. A frame has a six-second overall deadline and aborts after one second
+without progress. Completion waits for `tcdrain` with a one-second limit. A
+timed-out drain flushes the queue, gives the worker a short grace and returns
+without waiting indefinitely for a hung worker; the descriptor is shared, not
+duplicated. Brightness is validated before the port is opened. The host layout
+is portrait for 0°/180° and landscape for 90°/270°, with identical transmitted
+pixels within each pair. The display performs the selected rotation, matching
+USB-monitor-controller revision `0ad0a61`; the preview models that rotation
+locally. Physical orientation still requires visual confirmation on the panel.
+
 Palette modes:
 
 - **original** — fixed background, text and accent colours;
@@ -200,7 +232,7 @@ from that toolchain. Structural pixels must still match.
 crate is part of a larger Tauri workspace and targets a different native theme
 format; importing it would add unrelated dependencies. `lcdd` was reviewed at
 `87744aceab5db60b37095fb5773076a557efbec8`. Its protocol notes are useful for
-the later device milestone, but its HTTP server and runtime are outside this
+the device transport, but its HTTP server and runtime are outside this
 catalogue task.
 
 ## Commands
@@ -248,6 +280,18 @@ cargo run --locked --manifest-path helper/Cargo.toml -- \
 `--accent` in `#RRGGBB` form. Manual palettes below the RGB565 contrast
 threshold fail; system palettes fall back to white or black text.
 
+The control-frame command is:
+
+```sh
+cargo run --locked --manifest-path helper/Cargo.toml -- \
+  push --resources helper/resources --rotation 0 --brightness 50 --dry-run
+```
+
+Without `--dry-run` the command selects the single matching TURZX, rechecks it,
+opens the port exclusively and sends the frame. `--device /dev/ttyACM0` is
+accepted only when it is the same target selected by discovery. The udev rule
+is in [`../packaging/udev/70-omarchy-turzx.rules`](../packaging/udev/70-omarchy-turzx.rules).
+
 ## Verification
 
 ```sh
@@ -273,7 +317,7 @@ require a tty.
 
 ## Scope
 
-This milestone includes deterministic PNG rendering, the fixed preview input,
-reference comparison and in-memory RGB565 verification. It does not include a
-profile, a service protocol, the Omarchy widget, a serial transport or a
-physical display.
+The helper includes deterministic PNG rendering, the fixed preview input,
+reference comparison, in-memory RGB565 verification, single-target discovery
+and one Revision A control frame. It does not include a profile, a service
+protocol, the Omarchy widget, continuous sensor updates or physical acceptance.

@@ -62,6 +62,15 @@ impl Rotation {
     }
 
     #[must_use]
+    pub const fn render_rotation(self) -> Self {
+        match self {
+            Self::Deg180 => Self::Deg0,
+            Self::Deg270 => Self::Deg90,
+            other => other,
+        }
+    }
+
+    #[must_use]
     pub const fn dimensions(self) -> (u32, u32) {
         if self.is_landscape() {
             (480, 320)
