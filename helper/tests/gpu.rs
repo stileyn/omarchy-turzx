@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use omarchy_turzx::gpu::{GpuMonitor, GpuReading, NvidiaProbe};
+use omarchy_turzx::gpu::{GpuMonitor, GpuReading, NvidiaProbe, NvidiaSession};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Calls = Arc<Mutex<Vec<(String, bool)>>>;
@@ -14,12 +14,36 @@ type Calls = Arc<Mutex<Vec<(String, bool)>>>;
 struct Probe {
     calls: Calls,
     reading: Option<GpuReading>,
+    suspend_on_initialize: Option<PathBuf>,
+}
+
+struct Session {
+    calls: Calls,
+    reading: GpuReading,
 }
 
 impl NvidiaProbe for Probe {
-    fn read(&mut self, pci: &str, temperature: bool) -> Option<GpuReading> {
+    type Session = Session;
+
+    fn initialize(&mut self) -> Option<Session> {
+        self.calls
+            .lock()
+            .ok()?
+            .push(("initialize".to_owned(), false));
+        if let Some(path) = self.suspend_on_initialize.take() {
+            fs::write(path, "suspended").ok()?;
+        }
+        Some(Session {
+            calls: Arc::clone(&self.calls),
+            reading: self.reading.clone()?,
+        })
+    }
+}
+
+impl NvidiaSession for Session {
+    fn read(&self, pci: &str, temperature: bool) -> Option<GpuReading> {
         self.calls.lock().ok()?.push((pci.to_owned(), temperature));
-        self.reading.clone()
+        Some(self.reading.clone())
     }
 }
 
@@ -64,6 +88,7 @@ fn probe(reading: Option<GpuReading>) -> (Probe, Calls) {
         Probe {
             calls: Arc::clone(&calls),
             reading,
+            suspend_on_initialize: None,
         },
         calls,
     )
@@ -106,7 +131,11 @@ fn active_nvidia_is_preferred_and_temperature_has_an_independent_interval() -> T
     }
     let calls = calls.lock().map_err(|_| "poisoned calls")?;
     assert_eq!(
-        *calls,
+        calls
+            .iter()
+            .filter(|(name, _)| name != "initialize")
+            .cloned()
+            .collect::<Vec<_>>(),
         [
             ("0000:01:00.0".to_owned(), true),
             ("0000:01:00.0".to_owned(), false),
@@ -158,7 +187,7 @@ fn switching_source_drops_cached_temperature_and_reset_starts_a_fresh_epoch() ->
     assert_eq!(changed.source.as_deref(), Some("AMD"));
     assert_eq!(changed.reading.temperature_c, None);
     assert_eq!(changed.reading.percent, Some(0.0));
-    assert_eq!(calls.lock().map_err(|_| "poisoned calls")?.len(), 1);
+    assert_eq!(calls.lock().map_err(|_| "poisoned calls")?.len(), 2);
     fs::write(nvidia.join("power/runtime_status"), "unknown")?;
     fs::write(amd.join("gpu_busy_percent"), "101")?;
     fs::write(amd.join("mem_info_vram_used"), "8192")?;
@@ -188,9 +217,31 @@ fn jitter_does_not_skip_fast_ticks_or_drift_temperature_deadlines() -> TestResul
     assert_eq!(
         calls
             .iter()
+            .filter(|(name, _)| name != "initialize")
             .map(|(_, temperature)| *temperature)
             .collect::<Vec<_>>(),
         [true, false, false, true, true]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_gpu_that_suspends_during_nvml_initialization_is_not_queried() -> TestResult {
+    let fixture = Fixture::new()?;
+    let nvidia = fixture.card(0, "0000:01:00.0", "0x10de", "active")?;
+    fixture.card(1, "0000:02:00.0", "0x1002", "active")?;
+    let (mut backend, calls) = probe(Some(GpuReading {
+        percent: Some(99.0),
+        ..GpuReading::default()
+    }));
+    backend.suspend_on_initialize = Some(nvidia.join("power/runtime_status"));
+    let mut monitor = GpuMonitor::new(&fixture.0, backend);
+    let sample = monitor.sample(Duration::ZERO);
+    assert_eq!(sample.source.as_deref(), Some("AMD"));
+    assert_eq!(sample.reading.percent, Some(0.0));
+    assert_eq!(
+        *calls.lock().map_err(|_| "poisoned calls")?,
+        [("initialize".to_owned(), false)]
     );
     Ok(())
 }

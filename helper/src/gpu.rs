@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use nvml_wrapper::Nvml;
-use nvml_wrapper::bitmasks::InitFlags;
 use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
 
 use crate::layout::Metrics;
@@ -40,15 +39,28 @@ impl GpuSnapshot {
 }
 
 pub trait NvidiaProbe: Send {
-    fn read(&mut self, pci: &str, temperature: bool) -> Option<GpuReading>;
+    type Session: NvidiaSession;
+
+    fn initialize(&mut self) -> Option<Self::Session>;
+}
+
+pub trait NvidiaSession {
+    fn read(&self, pci: &str, temperature: bool) -> Option<GpuReading>;
 }
 
 pub struct NvmlProbe;
 
 impl NvidiaProbe for NvmlProbe {
-    fn read(&mut self, pci: &str, temperature: bool) -> Option<GpuReading> {
-        let nvml = Nvml::init_with_flags(InitFlags::NO_GPUS | InitFlags::NO_ATTACH).ok()?;
-        let device = nvml.device_by_pci_bus_id(pci).ok()?;
+    type Session = Nvml;
+
+    fn initialize(&mut self) -> Option<Nvml> {
+        Nvml::init().ok()
+    }
+}
+
+impl NvidiaSession for Nvml {
+    fn read(&self, pci: &str, temperature: bool) -> Option<GpuReading> {
+        let device = self.device_by_pci_bus_id(pci).ok()?;
         let memory = device
             .memory_info()
             .ok()
@@ -118,9 +130,16 @@ impl<P: NvidiaProbe> GpuMonitor<P> {
                 let temperature_due =
                     changed || self.next_temperature.is_none_or(|deadline| now >= deadline);
                 let reading = if vendor == "0x10de" {
-                    path.file_name()
-                        .and_then(|name| name.to_str())
-                        .and_then(|pci| self.probe.read(pci, temperature_due))
+                    self.probe.initialize().and_then(|session| {
+                        if read_trimmed(path.join("power/runtime_status")).as_deref()
+                            != Some("active")
+                        {
+                            return None;
+                        }
+                        path.file_name()
+                            .and_then(|name| name.to_str())
+                            .and_then(|pci| session.read(pci, temperature_due))
+                    })
                 } else {
                     Some(read_amd(path, temperature_due))
                 };

@@ -47,8 +47,11 @@ reads. Suspended or unknown states are skipped. Missing NVML falls back to AMD;
 GPU values always belong to one selected device. A source change drops the
 cached temperature immediately.
 
-NVIDIA readings use `nvml-wrapper` with `NO_ATTACH` during initialization and
-release the NVML handle after each sample. Utilization, memory and temperature
+NVIDIA readings use `nvml-wrapper` and lazy `nvmlInit_v2`, which does not
+enumerate devices during initialization. The same runtime power state is
+checked again before obtaining the selected PCI handle; a card that suspended
+during initialization is skipped. No device-index scan is performed. The NVML
+handle is released after each sample. Utilization, memory and temperature
 can fail independently. AMD uses `gpu_busy_percent`, VRAM byte counts and its
 own hwmon temperature. Fast readings are limited to one sample per second and
 temperature to one per five seconds. Fixtures verify that suspended NVIDIA
