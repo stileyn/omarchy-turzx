@@ -39,6 +39,12 @@ examples, library choice and verification commands. Device selection, Rev A
 transport, access rules and the control image are described in
 [docs/turzx-transport.md](docs/turzx-transport.md).
 
+The planned continuous-output milestone is described in the
+[continuous output contract](docs/turzx-transport.md#continuous-output-contract).
+It covers real readings, changed rectangles and recovery after USB or session
+changes. These capabilities are under development; deterministic previews and
+the existing single-frame command remain available.
+
 ## Theme Preview
 
 The preview renders each catalogue theme to a 320 × 480 PNG from the fixed
