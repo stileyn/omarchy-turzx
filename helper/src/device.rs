@@ -137,6 +137,9 @@ impl Detector {
     }
 
     fn require_active_session(&self, session: &str) -> Result<(), Error> {
+        if session.is_empty() || !session.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+            return Err(Error::new("invalid logind session identifier"));
+        }
         let path = self.run_root.join("systemd/sessions").join(session);
         let content = fs::read_to_string(&path).map_err(|error| {
             Error::new(format!("cannot read session {}: {error}", path.display()))

@@ -24,6 +24,9 @@ A device that shares VID/PID but has another serial is ignored.
 The helper requires an active local logind session of the same user. The
 session must be active, local and a display session. A missing session or an
 ambiguous session blocks writes.
+`XDG_SESSION_ID` must be a nonempty ASCII alphanumeric identifier, matching
+systemd's session identifier validation. Paths, separators and other characters
+are rejected before reading the session file or accessing any device.
 
 Exactly one full match is selected. Zero matches wait for a later check; two or
 more full matches are reported as ambiguous and no bytes are written. The

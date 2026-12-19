@@ -195,6 +195,56 @@ fn no_device_is_not_an_error() -> TestResult {
 }
 
 #[test]
+fn rejects_session_paths_before_reading_logind_state() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    fixture.session("outside", "0", "active")?;
+    let sessions = fixture.root.join("run/systemd/sessions");
+    let external = fixture.root.join("outside");
+    fs::copy(sessions.join("outside"), &external)?;
+    let absolute = external.to_str().ok_or("fixture path is not UTF-8")?;
+    for session in [
+        absolute,
+        "../../../outside",
+        "./outside",
+        "outside/../outside",
+        "outside/",
+        "outside\\child",
+        "",
+        ".",
+        "..",
+        "bad-name",
+        "bad_name",
+        "not ascii é",
+        "outside\n",
+    ] {
+        let Err(error) = fixture.detector().detect_with_session(session) else {
+            return Err(format!("invalid session identifier was accepted: {session:?}").into());
+        };
+        assert_eq!(
+            error.to_string(),
+            "invalid logind session identifier",
+            "{session:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn accepts_ascii_alphanumeric_session_identifiers() -> TestResult {
+    let fixture = Fixture::new()?;
+    fixture.add_device("ttyACM0", "USB35INCHIPSV2", "UsbMonitor")?;
+    for session in ["1", "c2", "SessionA9"] {
+        fixture.session(session, "0", "active")?;
+        assert!(matches!(
+            fixture.detector().detect_with_session(session)?,
+            Detection::One(_)
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn real_sysfs_detection_is_read_only() {
     let detector = Detector::new();
     if Path::new("/sys/class/tty").is_dir() {
