@@ -76,33 +76,120 @@ udevadm test -D packaging/udev /sys/class/tty/ttyS0
 udevadm verify packaging/udev/70-omarchy-turzx.rules
 ```
 
-Then install the rule and trigger only the selected target path, not the whole
-tty subsystem:
+Before installation, stop every sender and record the selected device identity,
+device-node identity and complete numeric ACL, including its mask. Keep the
+device connected and the active session unchanged until rollback completes.
+Stop on any command failure. These snapshots are private local state:
 
 ```sh
-sudo install -m 0644 packaging/udev/70-omarchy-turzx.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger --action=add /sys/class/tty/ttyACM0
+turzx_device=/dev/ttyACM0
+turzx_devpath="$(udevadm info --query=path --name="$turzx_device")" || exit 1
+if [[ "$turzx_devpath" != /devices/* ]] ||
+   [[ ! -d "/sys$turzx_devpath" ]] ||
+   [[ "$(readlink --canonicalize-existing \
+      "/sys/class/tty/${turzx_device##*/}")" != "/sys$turzx_devpath" ]]; then
+  printf '%s\n' 'Invalid or changed target sysfs path; stop.' >&2
+  exit 1
+fi
+turzx_sysfs="/sys$turzx_devpath"
+turzx_access_state="$(mktemp -d "${XDG_RUNTIME_DIR:?}/turzx-access.XXXXXX")"
+turzx_identity_keys=DEVPATH,ID_VENDOR_ID,ID_MODEL_ID,ID_SERIAL_SHORT
+turzx_identity_keys+=,ID_USB_INTERFACE_NUM,ID_USB_DRIVER,ID_MODEL
+udevadm info --query=property --property="$turzx_identity_keys" \
+  --name="$turzx_device" > "$turzx_access_state/identity.before"
+stat --format='%d:%i:%t:%T:%u:%g' -- "$turzx_device" \
+  > "$turzx_access_state/node.before"
+getfacl --omit-header --numeric --no-effective -- "$turzx_device" \
+  > "$turzx_access_state/acl.before"
+getfacl --absolute-names --numeric /dev/ttyS0 \
+  > "$turzx_access_state/control.before"
 ```
 
-Rollback removes `/etc/udev/rules.d/70-omarchy-turzx.rules`, reloads udev and
-triggers the same target path with `--action=change`. Removing the rule does not
-revoke an already granted `uaccess` ACL, so delete the rule first and remove the
-extended ACL on that target explicitly:
+The examples use Bash. Confirm every required identity field against the table
+above; a saved pathname alone does not identify a TURZX. Choose an unrelated
+control tty that exists on the host. Installation and rollback require separate
+administrator authorization; the helper never requests privileges.
+
+Do not overwrite an existing rule with the same name, even if its contents
+match. The GNU `cp` option below fails rather than replacing an existing file,
+directory or symbolic link. Stop for administrator review if the name exists.
+Install the rule and wait for the event on only the selected target path:
+
+```sh
+if ! sudo cp --update=none-fail --no-target-directory \
+    packaging/udev/70-omarchy-turzx.rules \
+    /etc/udev/rules.d/70-omarchy-turzx.rules; then
+  printf '%s\n' 'Rule was not installed; stop.' >&2
+  exit 1
+fi
+sudo chmod 0644 /etc/udev/rules.d/70-omarchy-turzx.rules || exit 1
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=add --settle "$turzx_sysfs"
+getfacl --omit-header --numeric --no-effective -- "$turzx_device" \
+  > "$turzx_access_state/acl.granted"
+diff -u "$turzx_access_state/acl.before" "$turzx_access_state/acl.granted"
+```
+
+For `diff`, exit status 1 reports the expected ACL difference; 0 means no
+difference and a status greater than 1 is an error. Review the diff: only the
+active user's entry and the effective mask may change. Confirm the control tty
+is unchanged. If other entries changed, stop and reconcile that change before
+running the helper.
+
+For rollback, stop every sender and recheck all identity fields, the sysfs path,
+and the node identity against the snapshots before triggering an event. If the
+tty number changed or the device reconnected, rediscover and validate the target
+again; do not apply the old ACL to a replacement node. Remove the installed rule
+first, reload udev and wait for only the verified target's event:
 
 ```sh
 sudo rm /etc/udev/rules.d/70-omarchy-turzx.rules
 sudo udevadm control --reload-rules
-sudo udevadm trigger --action=change /sys/class/tty/ttyACM0
-sudo setfacl -x u:"$USER" /dev/ttyACM0
-sudo setfacl -b /dev/ttyACM0
+sudo udevadm trigger --action=change --settle "$turzx_sysfs"
+udevadm info --query=property --property="$turzx_identity_keys" \
+  --name="$turzx_device" > "$turzx_access_state/identity.current"
+stat --format='%d:%i:%t:%T:%u:%g' -- "$turzx_device" \
+  > "$turzx_access_state/node.current"
+getfacl --omit-header --numeric --no-effective -- "$turzx_device" \
+  > "$turzx_access_state/acl.current"
 ```
 
-`setfacl -x` removes the named user entry, and `setfacl -b` removes the
-remaining extended ACL while keeping the base `root:uucp` mode. Both must
-target only `/dev/ttyACM0`. Replace `ttyACM0` with the currently selected name
-if it changed. After rollback, `getfacl -p /dev/ttyACM0` must show only the base
-owner, group and other entries. The helper never asks the shell for privileges.
+Removing the rule can leave the granted ACL. Restore the original entries and
+mask only if the device and node are unchanged and the current ACL exactly
+matches the recorded grant. An ACL already equal to the original needs no
+write; an unexpected change needs administrator review:
+
+```sh
+if ! cmp -s "$turzx_access_state/identity.before" \
+    "$turzx_access_state/identity.current" ||
+   ! cmp -s "$turzx_access_state/node.before" \
+    "$turzx_access_state/node.current"; then
+  printf '%s\n' 'Device changed; do not restore this snapshot.' >&2
+elif cmp -s "$turzx_access_state/acl.before" \
+    "$turzx_access_state/acl.current"; then
+  printf '%s\n' 'Original ACL already restored.'
+elif cmp -s "$turzx_access_state/acl.granted" \
+    "$turzx_access_state/acl.current"; then
+  sudo setfacl --no-mask --set-file="$turzx_access_state/acl.before" \
+    -- "$turzx_device"
+else
+  printf '%s\n' 'ACL changed; reconcile only the added access.' >&2
+fi
+getfacl --omit-header --numeric --no-effective -- "$turzx_device" \
+  > "$turzx_access_state/acl.final"
+cmp "$turzx_access_state/acl.before" "$turzx_access_state/acl.final"
+getfacl --absolute-names --numeric /dev/ttyS0 \
+  > "$turzx_access_state/control.final"
+cmp "$turzx_access_state/control.before" "$turzx_access_state/control.final"
+```
+
+Do not delete all extended ACLs or blindly delete the current user's entry:
+either may have existed before installation. `--no-mask --set-file` preserves
+the saved effective mask as well as named user and group entries. It is safe
+here only under the identity and unchanged-grant checks above, with no
+concurrent device, session or permission changes. If those conditions cannot be
+maintained, leave permissions untouched for administrator reconciliation.
+Keep the snapshots until both comparisons pass and the rule is absent.
 
 ## Serial Protocol
 
